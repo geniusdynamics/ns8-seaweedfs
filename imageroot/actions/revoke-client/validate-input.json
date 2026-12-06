@@ -1,0 +1,12 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Revoke S3 client credentials",
+    "$id": "http://nethserver.org/json-schema/task/input/seaweedfs/revoke-client",
+    "description": "Role s3client (authorization seaweedfs@any:s3client). A module caller always acts on its own client ID; client_id is for administrators. The bucket data is kept",
+    "examples": [{}, {"client_id": "duckdb"}],
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "client_id": {"type": "string", "pattern": "^([a-z][a-z0-9_.-]{0,62})?$"}
+    }
+}

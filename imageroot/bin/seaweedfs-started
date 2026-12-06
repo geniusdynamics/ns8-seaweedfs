@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+
+#
+# Copyright (C) 2026 Genius Dynamics
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+#
+# ExecStartPost of seaweedfs-server.service: wait until the S3 gateway
+# answers, undo a volume freeze left by an interrupted backup, publish the
+# service record. Never fails the unit.
+#
+
+import sys
+import seaweedfs_ns8 as sw
+
+if not sw.wait_s3_ready(timeout=240):
+    sw.warning("The S3 gateway is not answering yet")
+    sys.exit(0)
+if sw.frozen():
+    try:
+        sw.thaw_volumes()
+        print("Volumes frozen by an interrupted backup are writable again", file=sys.stderr)
+    except Exception as ex:
+        sw.warning(f"Cannot make the volumes writable: {ex}")
+try:
+    sw.publish_record()
+except Exception as ex:
+    sw.warning(f"Cannot publish the service record: {ex}")

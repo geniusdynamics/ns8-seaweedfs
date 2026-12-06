@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+
+#
+# Copyright (C) 2026 Genius Dynamics
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+#
+# ExecStartPre of the SeaweedFS units: render the runtime files
+# (network.env, server.env, admin.env, oauth2-proxy.env, s3/s3.json) from
+# the environment, secrets.env and clients.json.
+#
+
+import sys
+import seaweedfs_ns8 as sw
+
+if not sw.configured():
+    print("The module is not configured yet", file=sys.stderr)
+    sys.exit(1)
+if not sw.ports()["s3"]:
+    print("No TCP port for the S3 gateway", file=sys.stderr)
+    sys.exit(1)
+sw.render()

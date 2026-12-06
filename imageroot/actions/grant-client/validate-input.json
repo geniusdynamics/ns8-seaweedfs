@@ -1,0 +1,27 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Grant S3 client credentials",
+    "$id": "http://nethserver.org/json-schema/task/input/seaweedfs/grant-client",
+    "description": "Role s3client (authorization seaweedfs@any:s3client). A module caller always acts on its own client ID; client_id is for administrators. The bucket is created if missing; every call rotates the key pair. See README.md",
+    "examples": [
+        {"bucket": "kumomta-logs", "access": "readwrite"},
+        {"bucket": "kumomta-logs", "access": "read"},
+        {"client_id": "duckdb", "bucket": "kumomta-logs", "access": "read"},
+        {"bucket": "analytics", "iceberg": true}
+    ],
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "client_id": {"type": "string", "pattern": "^([a-z][a-z0-9_.-]{0,62})?$"},
+        "bucket": {
+            "type": "string",
+            "description": "Bucket of the client (S3 naming rules, no dots). Default: derived from the client ID",
+            "pattern": "^([a-z0-9][a-z0-9-]{1,61}[a-z0-9])?$"
+        },
+        "access": {"type": "string", "enum": ["readwrite", "read"], "default": "readwrite"},
+        "iceberg": {
+            "type": "boolean",
+            "description": "Also allow S3 Tables / Iceberg catalog operations on the table bucket with the same name (experimental)"
+        }
+    }
+}

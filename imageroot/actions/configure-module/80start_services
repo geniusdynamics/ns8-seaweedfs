@@ -1,17 +1,52 @@
-#!/bin/bash
+#!/usr/bin/env python3
 
 #
-# Copyright (C) 2023 Nethesis S.r.l.
+# Copyright (C) 2026 Genius Dynamics
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-set -e
 
-# Redirect any output to the journal (stderr)
-exec 1>&2
+#
+# Render the runtime files and (re)start what changed. A unit restarts
+# only when its own files changed, so saving the same settings does not
+# interrupt S3 clients. A change of the S3 identities alone is applied by
+# a SIGHUP reload.
+#
 
-# If the control reaches this step, the service can be enabled and started
+import sys
+import agent
+import seaweedfs_ns8 as sw
 
-touch smarthost.env
+sw.reload_environment()
+changed = sw.render()
 
-systemctl --user enable kickstart.service
-systemctl --user restart kickstart.service
+
+def systemctl(*args, check=True):
+    proc = agent.run_helper("systemctl", "--user", *args)
+    if check:
+        proc.check_returncode()
+    return proc
+
+
+pod_active = sw.unit_active(sw.POD_UNIT)
+server_active = sw.unit_active(sw.SERVER_UNIT)
+systemctl("enable", sw.POD_UNIT, sw.SERVER_UNIT)
+if "pod" in changed or not pod_active:
+    # A new pod (published ports) restarts every container in it
+    systemctl("restart", sw.POD_UNIT, sw.SERVER_UNIT)
+    server_active = False
+elif "server" in changed or not server_active:
+    systemctl("restart", sw.SERVER_UNIT)
+elif "s3" in changed:
+    sw.reload_s3()
+
+if sw.admin_ui_enabled():
+    systemctl("enable", sw.ADMIN_UNIT, sw.OAUTH2_UNIT)
+    for unit, key in ((sw.ADMIN_UNIT, "admin"), (sw.OAUTH2_UNIT, "oauth2")):
+        if key in changed or "pod" in changed or not sw.unit_active(unit):
+            systemctl("restart", unit)
+else:
+    systemctl("disable", "--now", sw.ADMIN_UNIT, sw.OAUTH2_UNIT, check=False)
+
+if not sw.wait_s3_ready(timeout=300):
+    print(agent.SD_ERR + "The S3 gateway is not answering", file=sys.stderr)
+    sys.exit(1)

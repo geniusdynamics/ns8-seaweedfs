@@ -1,0 +1,11 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Revoked S3 client",
+    "$id": "http://nethserver.org/json-schema/task/output/seaweedfs/revoke-client",
+    "type": "object",
+    "required": ["client_id", "revoked"],
+    "properties": {
+        "client_id": {"type": "string"},
+        "revoked": {"type": "boolean"}
+    }
+}

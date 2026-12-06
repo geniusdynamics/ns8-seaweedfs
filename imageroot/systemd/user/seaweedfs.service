@@ -1,0 +1,39 @@
+#
+# Copyright (C) 2026 Genius Dynamics
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+#
+# Pod of the SeaweedFS containers. Published ports (network.env, rendered
+# by seaweedfs-prepare):
+# - S3 gateway and Iceberg catalog: node cluster VPN address and loopback
+# - oauth2-proxy of the admin dashboard: loopback, for Traefik
+# Master, volume server and filer ports stay inside the pod.
+#
+[Unit]
+Description=SeaweedFS pod
+Requires=seaweedfs-server.service
+Before=seaweedfs-server.service seaweedfs-admin.service seaweedfs-oauth2-proxy.service
+
+[Service]
+Environment=PODMAN_SYSTEMD_UNIT=%n
+EnvironmentFile=%S/state/environment
+EnvironmentFile=-%S/state/network.env
+WorkingDirectory=%S/state
+Restart=always
+TimeoutStopSec=70
+ExecStartPre=/bin/rm -f %t/seaweedfs.pid %t/seaweedfs.pod-id
+ExecStartPre=runagent seaweedfs-prepare
+ExecStartPre=/usr/bin/podman pod create --infra-conmon-pidfile %t/seaweedfs.pid \
+    --pod-id-file %t/seaweedfs.pod-id \
+    --name seaweedfs \
+    $POD_PUBLISH \
+    --replace
+ExecStart=/usr/bin/podman pod start --pod-id-file %t/seaweedfs.pod-id
+ExecStop=/usr/bin/podman pod stop --ignore --pod-id-file %t/seaweedfs.pod-id -t 70
+ExecStopPost=/usr/bin/podman pod rm --ignore -f --pod-id-file %t/seaweedfs.pod-id
+PIDFile=%t/seaweedfs.pid
+Type=forking
+
+[Install]
+WantedBy=default.target

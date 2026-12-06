@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+
+#
+# Copyright (C) 2026 Genius Dynamics
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+#
+# A module was removed: drop its S3 identity. Its bucket and objects are
+# kept; an administrator can grant another client on the same bucket.
+#
+
+import json
+import sys
+import seaweedfs_ns8 as sw
+
+event = json.load(sys.stdin)
+removed = event.get("module") or ""
+if not removed or removed == sw.env("MODULE_ID"):
+    sys.exit(0)
+if sw.revoke(removed):
+    print(f"S3 identity {sw.IDENTITY_PREFIX}{removed} revoked: the module was removed", file=sys.stderr)

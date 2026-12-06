@@ -1,0 +1,16 @@
+#!/usr/bin/env python3
+
+#
+# Copyright (C) 2026 Genius Dynamics
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+# S3 clients: IDs, buckets, access modes and access key IDs. No secret
+# keys: readers can run it.
+
+import json
+import sys
+import seaweedfs_ns8 as sw
+
+clients = sw.load_clients()
+json.dump({"clients": [sw.public_client(cid, clients[cid]) for cid in sorted(clients)]}, fp=sys.stdout)

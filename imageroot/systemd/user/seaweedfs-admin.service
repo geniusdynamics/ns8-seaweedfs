@@ -1,0 +1,44 @@
+#
+# Copyright (C) 2026 Genius Dynamics
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+#
+# SeaweedFS admin dashboard ("weed admin"). Without a local password it
+# listens on the pod loopback only: oauth2-proxy (OIDC) is the only way
+# in. Arguments in admin.env.
+#
+[Unit]
+Description=SeaweedFS admin dashboard
+BindsTo=seaweedfs.service
+After=seaweedfs.service seaweedfs-server.service
+
+[Service]
+Environment=PODMAN_SYSTEMD_UNIT=%n
+EnvironmentFile=%S/state/environment
+EnvironmentFile=-%S/state/admin.env
+WorkingDirectory=%S/state
+Restart=always
+TimeoutStopSec=70
+ExecStartPre=/bin/rm -f %t/%N.pid %t/%N.ctr-id
+ExecStartPre=runagent seaweedfs-prepare
+ExecStart=/usr/bin/podman run \
+    --detach \
+    --conmon-pidfile=%t/%N.pid \
+    --cidfile=%t/%N.ctr-id \
+    --cgroups=no-conmon \
+    --pod-id-file %t/seaweedfs.pod-id \
+    --replace --name=%N \
+    --cap-drop=all \
+    --security-opt=no-new-privileges \
+    --entrypoint=/usr/bin/weed \
+    --workdir=/srv/admin \
+    --volume=seaweedfs-admin:/srv/admin:Z \
+    ${SEAWEEDFS_IMAGE} $ADMIN_ARGS
+ExecStop=/usr/bin/podman stop --ignore --cidfile=%t/%N.ctr-id -t 60
+ExecStopPost=/usr/bin/podman rm --ignore -f --cidfile=%t/%N.ctr-id
+PIDFile=%t/%N.pid
+Type=forking
+
+[Install]
+WantedBy=default.target

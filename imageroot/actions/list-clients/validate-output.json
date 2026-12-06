@@ -1,0 +1,26 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "S3 clients",
+    "$id": "http://nethserver.org/json-schema/task/output/seaweedfs/list-clients",
+    "type": "object",
+    "required": ["clients"],
+    "properties": {
+        "clients": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["client_id", "identity", "bucket", "access", "iceberg", "access_key", "updated"],
+                "not": {"required": ["secret_key"]},
+                "properties": {
+                    "client_id": {"type": "string"},
+                    "identity": {"type": "string"},
+                    "bucket": {"type": "string"},
+                    "access": {"type": "string", "enum": ["readwrite", "read"]},
+                    "iceberg": {"type": "boolean"},
+                    "access_key": {"type": "string"},
+                    "updated": {"type": "integer"}
+                }
+            }
+        }
+    }
+}

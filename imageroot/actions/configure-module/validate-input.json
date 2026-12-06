@@ -1,35 +1,116 @@
 {
     "$schema": "http://json-schema.org/draft-07/schema#",
-    "title": "Configure kickstart",
-    "$id": "http://nethserver.org/json-schema/task/input/kickstart/configure-module",
-    "description": "Configure kickstart",
+    "title": "Configure SeaweedFS",
+    "$id": "http://nethserver.org/json-schema/task/input/seaweedfs/configure-module",
+    "description": "Start the S3 service and change its settings. Every attribute is optional: a missing one keeps its current value (or the default on the first run), so {} starts the S3 service with the defaults. See README.md",
     "examples": [
+        {},
         {
-            "host": "kickstart.domain.org",
-            "http2https": true,
-            "lets_encrypt": true
+            "s3_host": "s3.example.org",
+            "s3_lets_encrypt": true,
+            "iceberg": true,
+            "volume_size_limit_mb": 1024,
+            "min_free_space_percent": 5
+        },
+        {
+            "admin_ui": true,
+            "ui_host": "seaweedfs.example.org",
+            "ui_lets_encrypt": true,
+            "oidc_provider": "idp1",
+            "oidc_domain": "ad.example.org",
+            "oidc_allowed_groups": ["storage-admins"]
+        },
+        {
+            "admin_ui": true,
+            "ui_host": "seaweedfs.example.org",
+            "oidc_provider": "manual",
+            "oidc_issuer": "https://sso.example.org/realms/example",
+            "oidc_client_id": "seaweedfs",
+            "oidc_client_secret": "s3cr3t"
         }
     ],
     "type": "object",
-    "required": [
-        "host"
-    ],
+    "additionalProperties": false,
     "properties": {
-        "host": {
+        "s3_host": {
             "type": "string",
-            "description": "Host name for the application, like 'kickstart.domain.org'",
-            "format": "hostname",
-            "pattern": "\\."
+            "description": "Public S3 endpoint: a host name routed by Traefik to the S3 gateway (HTTPS). Empty: no public endpoint, S3 is reachable from the cluster VPN only",
+            "anyOf": [
+                {"maxLength": 0},
+                {"format": "hostname", "pattern": "\\."}
+            ]
         },
-        "lets_encrypt": {
+        "s3_lets_encrypt": {
             "type": "boolean",
-            "title": "Let's Encrypt certificate",
-            "description": "Request a valid Let's Encrypt certificate."
+            "description": "Request a Let's Encrypt certificate for s3_host"
         },
-        "http2https": {
+        "s3_http2https": {
             "type": "boolean",
-            "title": "HTTP to HTTPS redirection",
-            "description": "Redirect all the HTTP requests to HTTPS"
+            "description": "Redirect plain HTTP requests for s3_host to HTTPS (default true)"
+        },
+        "iceberg": {
+            "type": "boolean",
+            "description": "Enable the Iceberg REST catalog of the S3 gateway (table buckets), on its own TCP port reachable from the cluster VPN"
+        },
+        "volume_size_limit_mb": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 30000,
+            "description": "Size of each SeaweedFS volume file in MiB (default 1024). The master stops writing to a volume at this size"
+        },
+        "min_free_space_percent": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "description": "Volumes become read-only when the free disk space falls below this percentage (default 5)"
+        },
+        "admin_ui": {
+            "type": "boolean",
+            "description": "Enable the SeaweedFS admin dashboard, protected by oauth2-proxy (OIDC). Requires ui_host and oidc_provider"
+        },
+        "ui_host": {
+            "type": "string",
+            "description": "Host name of the admin dashboard (HTTPS through Traefik)",
+            "anyOf": [
+                {"maxLength": 0},
+                {"format": "hostname", "pattern": "\\."}
+            ]
+        },
+        "ui_lets_encrypt": {
+            "type": "boolean",
+            "description": "Request a Let's Encrypt certificate for ui_host"
+        },
+        "oidc_provider": {
+            "type": "string",
+            "pattern": "^(|manual|[a-z][a-z0-9_-]*[0-9]+)$",
+            "description": "OIDC provider of the dashboard: the module ID of an ns8-idp instance, or manual"
+        },
+        "oidc_domain": {
+            "type": "string",
+            "description": "With an ns8-idp provider: user domain (realm) whose accounts can log in"
+        },
+        "oidc_issuer": {
+            "type": "string",
+            "description": "With the manual provider: issuer URL",
+            "anyOf": [
+                {"maxLength": 0},
+                {"pattern": "^https?://[^\\s]+$"}
+            ]
+        },
+        "oidc_client_id": {
+            "type": "string",
+            "pattern": "^[^\\s]*$",
+            "description": "With the manual provider: client ID"
+        },
+        "oidc_client_secret": {
+            "type": "string",
+            "pattern": "^[^\\s]*$",
+            "description": "With the manual provider: client secret. Write-only: empty keeps the stored secret"
+        },
+        "oidc_allowed_groups": {
+            "type": "array",
+            "items": {"type": "string", "pattern": "^[^,\\s]+$"},
+            "description": "Only members of these groups (groups claim of the ID token) can open the dashboard. Empty: every account of the provider or realm"
         }
     }
 }

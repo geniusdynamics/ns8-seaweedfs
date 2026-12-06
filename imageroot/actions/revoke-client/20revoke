@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+
+#
+# Copyright (C) 2026 Genius Dynamics
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+#
+# Delete the S3 identity of a client (role s3client) and reload the S3
+# gateway. The bucket and its objects are kept. Also run by the
+# module-removed event handler.
+#
+
+import json
+import sys
+import seaweedfs_ns8 as sw
+
+data = json.load(sys.stdin)
+client_id = sw.resolve_client_id(data)
+revoked = sw.revoke(client_id)
+if revoked:
+    print(f"S3 identity {sw.IDENTITY_PREFIX}{client_id} revoked", file=sys.stderr)
+json.dump({"client_id": client_id, "revoked": revoked}, fp=sys.stdout)

@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+
+#
+# Copyright (C) 2026 Genius Dynamics
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+#
+# Check the settings before anything changes: host names free in Traefik,
+# the admin dashboard never enabled without an OIDC provider.
+#
+
+import json
+import os
+import sys
+import agent
+import seaweedfs_ns8 as sw
+
+agent.set_weight(os.path.basename(__file__), 0)
+
+data = json.load(sys.stdin)
+old = sw.current_settings()
+new = sw.merged_settings(data)
+
+for field in ("s3_host", "ui_host"):
+    host = new[field]
+    enabled = new["admin_ui"] if field == "ui_host" else True
+    if not enabled or not host:
+        continue
+    previous = old[field] if (field == "s3_host" or old["admin_ui"]) else ""
+    if host != previous and agent.http_route_in_use(domain=host):
+        sw.validation_error(field, host, "domain_already_used_in_traefik")
+
+if new["admin_ui"]:
+    if not new["ui_host"]:
+        sw.validation_error("ui_host", "", "required")
+    if new["ui_host"] == new["s3_host"]:
+        sw.validation_error("ui_host", new["ui_host"], "same_as_s3_host")
+    provider = new["oidc_provider"]
+    if not provider:
+        sw.validation_error("oidc_provider", "", "required")
+    if provider == "manual":
+        if not new["oidc_issuer"]:
+            sw.validation_error("oidc_issuer", "", "required")
+        if not new["oidc_client_id"]:
+            sw.validation_error("oidc_client_id", "", "required")
+        stored = sw.read_secrets().get("OIDC_MANUAL_CLIENT_SECRET", "")
+        if not (data.get("oidc_client_secret") or stored):
+            sw.validation_error("oidc_client_secret", "", "required")
+    else:
+        if provider not in [p["module_id"] for p in sw.oidc_providers()]:
+            sw.validation_error("oidc_provider", provider, "oidc_provider_not_found")
+        if not new["oidc_domain"]:
+            sw.validation_error("oidc_domain", "", "required")
+        domains = sw.user_domains()
+        if domains and new["oidc_domain"] not in domains:
+            sw.validation_error("oidc_domain", new["oidc_domain"], "user_domain_not_found")

@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+
+#
+# Copyright (C) 2026 Genius Dynamics
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+#
+# Traefik routes:
+# - <module_id>-s3: public S3 endpoint (s3_host) -> S3 gateway
+# - <module_id>-ui: admin dashboard (ui_host) -> oauth2-proxy, always HTTPS
+# A route that is no longer wanted is deleted. ns8-traefik drops both on
+# the module-removed event.
+#
+
+import os
+import sys
+import agent
+import agent.tasks
+import seaweedfs_ns8 as sw
+
+sw.reload_environment()
+module_id = os.environ["MODULE_ID"]
+p = sw.ports()
+
+
+def delete_route(name):
+    route = agent.get_route(name)
+    if not route:
+        return
+    ret = agent.tasks.run(agent_id=agent.resolve_agent_id("traefik@node"), action="delete-route",
+                          data={"instance": name, "lets_encrypt_cleanup": True},
+                          extra={"isNotificationHidden": True})
+    if ret["exit_code"] != 0:
+        print(agent.SD_WARNING + f"Cannot delete the route {name}", file=sys.stderr)
+
+
+if sw.env("SEAWEEDFS_S3_HOST"):
+    agent.set_route({
+        "instance": f"{module_id}-s3",
+        "url": f"http://127.0.0.1:{p['s3']}",
+        "host": sw.env("SEAWEEDFS_S3_HOST"),
+        "http2https": sw.env_bool("SEAWEEDFS_S3_HTTP2HTTPS"),
+        "lets_encrypt": sw.env_bool("SEAWEEDFS_S3_LETS_ENCRYPT"),
+    })
+else:
+    delete_route(f"{module_id}-s3")
+
+if sw.admin_ui_enabled() and sw.env("SEAWEEDFS_UI_HOST"):
+    agent.set_route({
+        "instance": f"{module_id}-ui",
+        "url": f"http://127.0.0.1:{p['ui']}",
+        "host": sw.env("SEAWEEDFS_UI_HOST"),
+        "http2https": True,
+        "lets_encrypt": sw.env_bool("SEAWEEDFS_UI_LETS_ENCRYPT"),
+    })
+else:
+    delete_route(f"{module_id}-ui")

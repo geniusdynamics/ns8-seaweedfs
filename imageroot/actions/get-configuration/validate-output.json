@@ -1,36 +1,141 @@
 {
     "$schema": "http://json-schema.org/draft-07/schema#",
-    "title": "Get kickstart settings",
-    "$id": "http://nethserver.org/json-schema/task/input/kickstart/get-configuration",
-    "description": "Get kickstart settings",
-    "examples": [
-        {
-            "host": "kickstart.domain.org",
-            "http2https": true,
-            "lets_encrypt": true
-        }
-    ],
+    "title": "SeaweedFS configuration",
+    "$id": "http://nethserver.org/json-schema/task/output/seaweedfs/get-configuration",
+    "description": "Settings of configure-module plus endpoints and choices for the UI. Never contains secrets",
     "type": "object",
     "required": [
-        "host",
-        "http2https",
-        "lets_encrypt"
+        "configured",
+        "endpoint",
+        "s3_host",
+        "iceberg",
+        "admin_ui",
+        "oidc_provider",
+        "oidc_client_secret_set"
     ],
+    "not": {
+        "anyOf": [
+            {
+                "required": [
+                    "oidc_client_secret"
+                ]
+            }
+        ]
+    },
     "properties": {
+        "configured": {
+            "type": "boolean"
+        },
+        "s3_host": {
+            "type": "string"
+        },
+        "s3_lets_encrypt": {
+            "type": "boolean"
+        },
+        "s3_http2https": {
+            "type": "boolean"
+        },
+        "iceberg": {
+            "type": "boolean"
+        },
+        "volume_size_limit_mb": {
+            "type": "integer"
+        },
+        "min_free_space_percent": {
+            "type": "integer"
+        },
+        "admin_ui": {
+            "type": "boolean"
+        },
+        "ui_host": {
+            "type": "string"
+        },
+        "ui_lets_encrypt": {
+            "type": "boolean"
+        },
+        "oidc_provider": {
+            "type": "string"
+        },
+        "oidc_domain": {
+            "type": "string"
+        },
+        "oidc_issuer": {
+            "type": "string"
+        },
+        "oidc_client_id": {
+            "type": "string"
+        },
+        "oidc_allowed_groups": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            }
+        },
+        "oidc_client_secret_set": {
+            "type": "boolean"
+        },
+        "oidc_redirect_uri": {
+            "type": "string"
+        },
+        "oidc_providers": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": [
+                    "module_id",
+                    "host"
+                ],
+                "properties": {
+                    "module_id": {
+                        "type": "string"
+                    },
+                    "host": {
+                        "type": "string"
+                    },
+                    "ui_name": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "user_domains": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            }
+        },
+        "endpoint": {
+            "type": "string"
+        },
+        "public_endpoint": {
+            "type": "string"
+        },
+        "iceberg_endpoint": {
+            "type": "string"
+        },
+        "admin_ui_url": {
+            "type": "string"
+        },
+        "region": {
+            "type": "string"
+        },
+        "path_style": {
+            "type": "boolean"
+        },
+        "replication": {
+            "type": "string"
+        },
         "host": {
-            "type": "string",
-            "description": "Host name for the application, like 'kickstart.domain.org'",
-            "format": "idn-hostname"
+            "type": "string"
         },
-        "lets_encrypt": {
-            "type": "boolean",
-            "title": "Let's Encrypt certificate",
-            "description": "Request a valid Let's Encrypt certificate."
+        "port": {
+            "type": "integer"
         },
-        "http2https": {
-            "type": "boolean",
-            "title": "HTTP to HTTPS redirection",
-            "description": "Redirect all the HTTP requests to HTTPS"
+        "iceberg_port": {
+            "type": "integer"
+        },
+        "version": {
+            "type": "string"
         }
     }
 }

@@ -1,11 +1,51 @@
-#!/bin/bash
+#!/usr/bin/env python3
 
 #
-# Copyright (C) 2022 Nethesis S.r.l.
+# Copyright (C) 2026 Genius Dynamics
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 
-set -e
+#
+# Before the Restic backup:
+# - stop the volume vacuum and mark every volume read-only, so no volume
+#   file (.dat/.idx pair) changes while Restic reads it. Writes go on into
+#   new volumes, which the backup may hold partially: their objects are
+#   not referenced by the metadata snapshot below, so a restore ignores them.
+# - save a snapshot of the filer metadata (fs.meta.save) into the data
+#   volume. The live filer database is excluded (etc/state-exclude.conf):
+#   restore-module loads the snapshot instead.
+# module-cleanup-state makes the volumes writable again.
+#
 
-echo "Dumping kickstart postgres database"
-podman exec postgresql-app pg_dump -U postgres --format=c  kickstart > kickstart.pg_dump
+import sys
+import agent
+import seaweedfs_ns8 as sw
+
+if not sw.configured():
+    sys.exit(0)
+if not sw.unit_active(sw.SERVER_UNIT) or not sw.wait_s3_ready(timeout=120):
+    print(agent.SD_ERR + "SeaweedFS is not running: the filer metadata cannot be saved, "
+          "a backup without it cannot be restored", file=sys.stderr)
+    sys.exit(1)
+
+try:
+    sw.freeze_volumes()
+except Exception as ex:
+    print(agent.SD_ERR + f"Cannot freeze the volumes: {ex}", file=sys.stderr)
+    try:
+        sw.thaw_volumes()
+    except Exception:
+        pass
+    sys.exit(1)
+
+rc, _, err = sw.container_exec("mkdir", "-p", sw.BACKUP_DIR)
+if rc == 0:
+    rc, out, err = sw.weed_shell([f"fs.meta.save -o {sw.BACKUP_META} /"], timeout=24 * 3600)
+if rc != 0:
+    print(agent.SD_ERR + f"Cannot save the filer metadata: {err.strip()}", file=sys.stderr)
+    try:
+        sw.thaw_volumes()
+    except Exception as ex:
+        sw.warning(f"Cannot make the volumes writable: {ex}")
+    sys.exit(1)
+print("Filer metadata saved, volumes read-only until the backup ends", file=sys.stderr)
