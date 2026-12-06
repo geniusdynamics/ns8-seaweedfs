@@ -606,13 +606,31 @@ def admin_request(method="GET", path="/", **kwargs):
                       values.get("S3_ADMIN_SECRET_KEY", ""), method=method, path=path, **kwargs)
 
 
+def cluster_ready():
+    """True when the master is the raft leader and the volume server has
+    registered with it: before that, object reads and writes hang while
+    ListBuckets (filer only) already answers"""
+    rc, _, _ = container_exec("curl", "-sf", "-o", "/dev/null", "--max-time", "5",
+                              f"http://127.0.0.1:{INNER['master']}/readyz", timeout=10)
+    if rc != 0:
+        return False
+    data = internal_json(INNER["master"], "/dir/status", timeout=5)
+    if not data:
+        return False
+    nodes = [n for dc in (data.get("Topology") or {}).get("DataCenters") or []
+             for rack in dc.get("Racks") or [] for n in rack.get("DataNodes") or []]
+    return len(nodes) > 0
+
+
 def wait_s3_ready(timeout=180):
-    """True when the S3 gateway answers an authenticated ListBuckets"""
+    """True when the master has a leader with the volume server registered
+    and the S3 gateway answers an authenticated ListBuckets"""
     deadline = time.time() + timeout
     while time.time() < deadline:
-        status, _ = admin_request("GET", "/", timeout=5)
-        if status == 200:
-            return True
+        if cluster_ready():
+            status, _ = admin_request("GET", "/", timeout=5)
+            if status == 200:
+                return True
         time.sleep(2)
     return False
 

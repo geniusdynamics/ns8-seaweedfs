@@ -10,9 +10,11 @@
 # - oauth2-proxy of the admin dashboard: loopback, for Traefik
 # Master, volume server and filer ports stay inside the pod.
 #
+# Wants=, not Requires=: restarting the server alone must not recreate the
+# pod (and stop the dashboard containers bound to it).
 [Unit]
 Description=SeaweedFS pod
-Requires=seaweedfs-server.service
+Wants=seaweedfs-server.service
 Before=seaweedfs-server.service seaweedfs-admin.service seaweedfs-oauth2-proxy.service
 
 [Service]
