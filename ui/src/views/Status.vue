@@ -50,6 +50,20 @@
         />
       </cv-column>
     </cv-row>
+    <cv-row v-if="s3.kms && s3.kms.status === 'unavailable'">
+      <cv-column>
+        <NsInlineNotification
+          kind="error"
+          :title="$t('status.kms_unavailable')"
+          :description="
+            $t('status.kms_unavailable_description', {
+              openbao: s3.kms.openbao_module_id,
+            })
+          "
+          :showCloseButton="false"
+        />
+      </cv-column>
+    </cv-row>
     <cv-row v-if="s3.configured && !loading.getS3Status && !s3.s3_ready">
       <cv-column>
         <NsInlineNotification
@@ -136,6 +150,41 @@
               @click="goToAppPage(instanceName, 'buckets')"
             >
               {{ $t("status.go_to_buckets") }}
+            </NsButton>
+          </template>
+        </NsInfoCard>
+      </cv-column>
+      <cv-column v-if="s3.kms && s3.kms.enabled" :md="4" :max="4">
+        <NsInfoCard
+          light
+          :title="$t('status.kms_status_' + s3.kms.status)"
+          :description="$t('status.kms')"
+          :icon="Locked32"
+          :loading="loading.getS3Status"
+          class="min-height-card"
+        >
+          <template slot="content">
+            <div v-if="s3.kms.key" class="card-detail">
+              {{
+                $t("status.kms_key", {
+                  key: s3.kms.key,
+                  openbao: s3.kms.openbao_module_id,
+                })
+              }}
+            </div>
+            <div class="card-detail">
+              {{
+                $t("status.kms_buckets", {
+                  count: s3.kms.encrypted_buckets.length,
+                })
+              }}
+            </div>
+            <NsButton
+              kind="ghost"
+              :icon="ArrowRight20"
+              @click="goToAppPage(instanceName, 'settings')"
+            >
+              {{ $t("status.configure") }}
             </NsButton>
           </template>
         </NsInfoCard>
@@ -377,6 +426,7 @@ import { mapState } from "vuex";
 import ModuleTask from "../mixins/moduleTask";
 import Group32 from "@carbon/icons-vue/es/group/32";
 import Dashboard32 from "@carbon/icons-vue/es/dashboard/32";
+import Locked32 from "@carbon/icons-vue/es/locked/32";
 import {
   QueryParamService,
   TaskService,
@@ -408,6 +458,7 @@ export default {
       redirectTimeout: 0,
       Group32,
       Dashboard32,
+      Locked32,
       s3: {
         configured: false,
         running: false,
@@ -420,6 +471,7 @@ export default {
         clients_count: 0,
         backup_in_progress: false,
         storage: null,
+        kms: null,
       },
       status: {
         instance: "",

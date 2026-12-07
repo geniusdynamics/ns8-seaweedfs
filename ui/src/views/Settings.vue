@@ -266,6 +266,87 @@
               />
             </template>
 
+            <!-- server-side encryption -->
+            <h4 class="mg-bottom-md">{{ $t("settings.kms") }}</h4>
+            <p class="mg-bottom-md">
+              {{ $t("settings.kms_description") }}
+            </p>
+            <NsToggle
+              value="kmsEnabled"
+              :label="$t('settings.kms_enabled')"
+              v-model="form.kms_enabled"
+              :disabled="loading.configureModule"
+              class="mg-bottom"
+            >
+              <template #tooltip>{{ $t("settings.kms_tooltip") }}</template>
+              <template slot="text-left">{{
+                $t("settings.disabled")
+              }}</template>
+              <template slot="text-right">{{
+                $t("settings.enabled")
+              }}</template>
+            </NsToggle>
+            <template v-if="form.kms_enabled">
+              <NsComboBox
+                v-model="form.kms_openbao"
+                :title="$t('settings.kms_openbao')"
+                :label="$t('settings.choose')"
+                :options="openbaoOptions"
+                :invalid-message="$t(error.kms_openbao)"
+                :disabled="loading.configureModule"
+                :auto-filter="true"
+                :auto-highlight="true"
+                class="mg-bottom"
+                ref="kms_openbao"
+              />
+              <NsToggle
+                value="kmsDefaultEncryption"
+                :label="$t('settings.kms_default_encryption')"
+                v-model="form.kms_default_encryption"
+                :disabled="loading.configureModule"
+                class="mg-bottom"
+              >
+                <template #tooltip>{{
+                  $t("settings.kms_default_encryption_tooltip")
+                }}</template>
+                <template slot="text-left">{{
+                  $t("settings.disabled")
+                }}</template>
+                <template slot="text-right">{{
+                  $t("settings.enabled")
+                }}</template>
+              </NsToggle>
+              <NsInlineNotification
+                v-if="config.kms_enabled && kmsNotice"
+                :kind="kmsNotice.kind"
+                :title="$t('settings.kms_status_' + config.kms_status)"
+                :description="kmsNotice.description"
+                :showCloseButton="false"
+              />
+              <NsButton
+                v-if="config.kms_enabled && config.kms_status !== 'active'"
+                kind="secondary"
+                :loading="loading.requestKmsAccess"
+                :disabled="loading.requestKmsAccess || loading.configureModule"
+                class="mg-bottom"
+                @click.prevent="requestKmsAccess"
+                >{{ $t("settings.kms_request_access") }}</NsButton
+              >
+              <NsInlineNotification
+                kind="warning"
+                :title="$t('settings.kms_backup_title')"
+                :description="$t('settings.kms_backup_description')"
+                :showCloseButton="false"
+              />
+            </template>
+            <NsInlineNotification
+              v-else-if="config.kms_enabled"
+              kind="warning"
+              :title="$t('settings.kms_disable_title')"
+              :description="$t('settings.kms_disable_description')"
+              :showCloseButton="false"
+            />
+
             <NsInlineNotification
               v-if="error.configureModule"
               kind="error"
@@ -342,6 +423,12 @@ export default {
         oidc_providers: [],
         user_domains: [],
         oidc_client_secret_set: false,
+        kms_enabled: false,
+        kms_status: "disabled",
+        kms_error: "",
+        kms_key: "",
+        kms_key_requested: "",
+        kms_openbao_servers: [],
       },
       publicS3: false,
       form: {
@@ -358,6 +445,9 @@ export default {
         oidc_domain: "",
         oidc_issuer: "",
         oidc_client_id: "",
+        kms_enabled: false,
+        kms_openbao: "",
+        kms_default_encryption: false,
       },
       oidcClientSecret: "",
       allowedGroups: "",
@@ -365,6 +455,7 @@ export default {
       loading: {
         getConfiguration: false,
         configureModule: false,
+        requestKmsAccess: false,
       },
       error: {
         getConfiguration: "",
@@ -384,6 +475,7 @@ export default {
         oidc_client_id: "",
         oidc_client_secret: "",
         oidc_allowed_groups: "",
+        kms_openbao: "",
       },
     };
   },
@@ -413,6 +505,51 @@ export default {
     },
     isIdpProvider() {
       return !!this.form.oidc_provider && this.form.oidc_provider !== "manual";
+    },
+    openbaoOptions() {
+      return (this.config.kms_openbao_servers || []).map((o) => ({
+        name: o.module_id,
+        value: o.module_id,
+        label: o.ui_name ? `${o.ui_name} (${o.module_id})` : o.module_id,
+      }));
+    },
+    kmsNotice() {
+      const c = this.config;
+      const params = {
+        module: this.instanceName,
+        openbao: c.kms_openbao,
+        key: c.kms_key || c.kms_key_requested,
+      };
+      let notice = null;
+      if (c.kms_status === "active") {
+        notice = {
+          kind: "success",
+          description: this.$t("settings.kms_active_description", params),
+        };
+      } else if (c.kms_status === "pending") {
+        notice = {
+          kind: "info",
+          description: this.$t("settings.kms_pending_description", params),
+        };
+      } else if (
+        ["transit_pending", "revoked", "unavailable"].includes(c.kms_status)
+      ) {
+        notice = {
+          kind: c.kms_status === "unavailable" ? "error" : "warning",
+          description: this.$t(
+            "settings.kms_" + c.kms_status + "_description",
+            params
+          ),
+        };
+      }
+      if (notice && c.kms_error) {
+        notice.description +=
+          " " +
+          this.$t("settings.kms_last_error", {
+            error: this.$t("settings.kms_error_" + c.kms_error),
+          });
+      }
+      return notice;
     },
     redirectUri() {
       return this.form.ui_host
@@ -483,6 +620,9 @@ export default {
       if (!Number.isInteger(free) || free < 1 || free > 50) {
         fail("min_free_space_percent", "settings.min_free_space_percent_range");
       }
+      if (this.form.kms_enabled && !this.form.kms_openbao) {
+        fail("kms_openbao", "common.required");
+      }
       if (this.form.admin_ui) {
         if (!HOST_RE.test(this.form.ui_host)) {
           fail("ui_host", "settings.host_format");
@@ -509,6 +649,19 @@ export default {
         }
       }
       return ok;
+    },
+    async requestKmsAccess() {
+      this.loading.requestKmsAccess = true;
+      this.error.configureModule = "";
+      try {
+        const kms = await this.runModuleTask("request-kms-access");
+        this.config = { ...this.config, ...kms };
+      } catch (e) {
+        this.error.configureModule = e.validationErrors
+          ? this.$t("settings." + e.validationErrors[0].error)
+          : e.message;
+      }
+      this.loading.requestKmsAccess = false;
     },
     async configureModule() {
       if (!this.validateConfigureModule()) {

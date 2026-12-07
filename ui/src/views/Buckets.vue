@@ -156,6 +156,9 @@
               <cv-structured-list-heading>{{
                 $t("buckets.used_by")
               }}</cv-structured-list-heading>
+              <cv-structured-list-heading v-if="kmsEnabled">{{
+                $t("buckets.encryption")
+              }}</cv-structured-list-heading>
             </template>
             <template slot="items">
               <cv-structured-list-item
@@ -173,6 +176,9 @@
                 }}</cv-structured-list-data>
                 <cv-structured-list-data>{{
                   bucket.clients.join(", ") || "-"
+                }}</cv-structured-list-data>
+                <cv-structured-list-data v-if="kmsEnabled">{{
+                  $t("buckets.encryption_" + (bucket.encryption || "none"))
                 }}</cv-structured-list-data>
               </cv-structured-list-item>
             </template>
@@ -249,6 +255,41 @@
             <template slot="text-left">{{ $t("settings.disabled") }}</template>
             <template slot="text-right">{{ $t("settings.enabled") }}</template>
           </NsToggle>
+          <cv-radio-group
+            v-if="kmsEnabled"
+            :legend-text="$t('buckets.encryption')"
+            class="mg-bottom-md"
+          >
+            <cv-radio-button
+              v-model="grant.encryption"
+              value="default"
+              :label="
+                $t(
+                  kmsDefaultEncryption
+                    ? 'buckets.encryption_default_kms'
+                    : 'buckets.encryption_default_none'
+                )
+              "
+            />
+            <cv-radio-button
+              v-model="grant.encryption"
+              value="kms"
+              :label="$t('buckets.encryption_kms')"
+              :disabled="!kmsActive"
+            />
+            <cv-radio-button
+              v-model="grant.encryption"
+              value="none"
+              :label="$t('buckets.encryption_none')"
+            />
+          </cv-radio-group>
+          <NsInlineNotification
+            v-if="error.encryption"
+            kind="error"
+            :title="$t('buckets.encryption')"
+            :description="$t(error.encryption)"
+            :showCloseButton="false"
+          />
           <NsInlineNotification
             v-if="isExistingClient"
             kind="warning"
@@ -342,7 +383,16 @@ export default {
       buckets: [],
       bucketsAvailable: true,
       isGrantModalShown: false,
-      grant: { client_id: "", bucket: "", access: "read", iceberg: false },
+      grant: {
+        client_id: "",
+        bucket: "",
+        access: "read",
+        iceberg: false,
+        encryption: "default",
+      },
+      kmsEnabled: false,
+      kmsActive: false,
+      kmsDefaultEncryption: false,
       grantResult: null,
       revokeTarget: null,
       loading: {
@@ -359,6 +409,7 @@ export default {
         client_id: "",
         bucket: "",
         access: "",
+        encryption: "",
       },
     };
   },
@@ -405,6 +456,9 @@ export default {
         const config = await this.runModuleTask("get-configuration");
         this.configured = config.configured;
         this.endpoint = config.endpoint;
+        this.kmsEnabled = !!config.kms_enabled;
+        this.kmsActive = config.kms_status === "active";
+        this.kmsDefaultEncryption = !!config.kms_default_encryption;
       } catch (e) {
         console.error(e);
       }
@@ -439,6 +493,7 @@ export default {
         bucket: "",
         access: "read",
         iceberg: false,
+        encryption: "default",
       };
       this.grantResult = null;
       this.isGrantModalShown = true;
@@ -479,6 +534,9 @@ export default {
         access: this.grant.access,
         iceberg: this.grant.iceberg,
       };
+      if (this.kmsEnabled && this.grant.encryption !== "default") {
+        data.encryption = this.grant.encryption;
+      }
       if (this.grant.bucket) {
         data.bucket = this.grant.bucket;
       }
