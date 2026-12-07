@@ -23,7 +23,7 @@ talks to KumoMTA:
 
 ```
 ns8-kumomta --JetStream--> ns8-nats --bridge--> ns8-kafka --archiver--> ns8-seaweedfs (S3)
-            \--------------- SCRAM (direct mode) ---------/   (Redpanda Connect, batched JSONL.zst)
+            \----------- SASL/PLAIN (direct mode) --------/   (Redpanda Connect, batched JSONL.zst)
 ```
 
 - The **archiver** (Redpanda Connect in ns8-kafka) calls `grant-client` on
