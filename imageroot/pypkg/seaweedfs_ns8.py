@@ -1307,10 +1307,10 @@ def kms_step(request=False):
     transit = kms_transit()
     if not wanted:
         status = "disabled"
+    elif result == "retry":
+        status = "unavailable"       # OpenBao cannot answer; a stored token is kept
     elif transit:
         status = "active"
-    elif result == "retry":
-        status = "unavailable"
     elif result == "dropped":
         status = "revoked"
     elif client.active(state_dir()):
@@ -1348,8 +1348,8 @@ def kms_live_status(timeout=4):
         return "disabled"
     transit = kms_transit()
     if not transit:
-        return kstate.get("status") if kstate.get("status") in ("pending", "transit_pending", "revoked") \
-            else "pending"
+        return kstate.get("status") if kstate.get("status") in (
+            "pending", "transit_pending", "revoked", "unavailable") else "pending"
     token = _client().read_transit_token(state_dir())
     url = f"{transit['address'].rstrip('/')}/v1/{transit['transit_mount']}/keys/{transit['transit_key']}"
     req = urllib.request.Request(url, headers={"X-Vault-Token": token})

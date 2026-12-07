@@ -26,5 +26,5 @@ if sw.kms_enabled():
 else:
     agent.run_helper("systemctl", "--user", "disable", "--now", "seaweedfs-kms.timer")
 if status in ("pending", "transit_pending"):
-    print(agent.SD_NOTICE + f"Server-side encryption waits for the approval of {sw.env("MODULE_ID")} "
+    print(agent.SD_NOTICE + f"Server-side encryption waits for the approval of {sw.env('MODULE_ID')} "
           f"on {sw.env('SEAWEEDFS_KMS_OPENBAO')}", file=sys.stderr)
