@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+
+#
+# Copyright (C) 2026 Genius Dynamics
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+#
+# Store the settings. Non-secret values go to the module environment;
+# OIDC client secrets go to the 0600 file state/secrets.env only. With an
+# ns8-idp provider, the oauth2-proxy client is (re)registered in the realm
+# of the chosen user domain.
+#
+
+import json
+import sys
+import agent
+import seaweedfs_ns8 as sw
+
+data = json.load(sys.stdin)
+old = sw.current_settings()
+new = sw.merged_settings(data)
+values = sw.ensure_secrets()
+envmap = sw.settings_env(new)
+
+if data.get("oidc_client_secret"):
+    values["OIDC_MANUAL_CLIENT_SECRET"] = data["oidc_client_secret"]
+
+issuer, client_id, client_secret = "", "", ""
+if new["admin_ui"] and new["oidc_provider"] == "manual":
+    issuer = new["oidc_issuer"]
+    client_id = new["oidc_client_id"]
+    client_secret = values.get("OIDC_MANUAL_CLIENT_SECRET", "")
+elif new["admin_ui"]:
+    try:
+        reg = sw.register_idp_client(new["oidc_provider"], new["oidc_domain"], new["ui_host"])
+    except Exception as ex:
+        print(agent.SD_ERR + f"Cannot register the dashboard in {new['oidc_provider']}: {ex}", file=sys.stderr)
+        sys.exit(1)
+    issuer, client_id, client_secret = reg["issuer"], reg["client_id"], reg["client_secret"]
+
+# The module stops using a realm it no longer needs
+was_idp = old["admin_ui"] and old["oidc_provider"] not in ("", "manual")
+is_idp = new["admin_ui"] and new["oidc_provider"] not in ("", "manual")
+if was_idp and not is_idp:
+    if not agent.bind_user_domains([]):
+        print(agent.SD_WARNING + "Cannot unbind the user domain", file=sys.stderr)
+
+if client_secret:
+    values["OIDC_CLIENT_SECRET"] = client_secret
+else:
+    values.pop("OIDC_CLIENT_SECRET", None)
+sw.write_secrets(values)
+
+envmap.update({
+    "SEAWEEDFS_OIDC_ISSUER": issuer,
+    "SEAWEEDFS_OIDC_CLIENT_ID": client_id,
+    "SEAWEEDFS_CONFIGURED": "1",
+})
+agent.mset_env(envmap)

@@ -1,0 +1,48 @@
+#
+# Copyright (C) 2026 Genius Dynamics
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+#
+# "weed server": master, volume server, filer and S3 gateway in one
+# process. Arguments in server.env (no secrets); S3 identities in
+# state/s3/s3.json (0600), reloaded with SIGHUP. The image entrypoint is
+# skipped: it switches to a user that cannot read the 0600 files.
+#
+[Unit]
+Description=SeaweedFS server (master, volume, filer, S3)
+BindsTo=seaweedfs.service
+After=seaweedfs.service
+
+[Service]
+Environment=PODMAN_SYSTEMD_UNIT=%n
+EnvironmentFile=%S/state/environment
+EnvironmentFile=-%S/state/server.env
+WorkingDirectory=%S/state
+Restart=always
+TimeoutStartSec=600
+TimeoutStopSec=90
+ExecStartPre=/bin/rm -f %t/%N.pid %t/%N.ctr-id
+ExecStartPre=runagent seaweedfs-prepare
+ExecStart=/usr/bin/podman run \
+    --detach \
+    --conmon-pidfile=%t/%N.pid \
+    --cidfile=%t/%N.ctr-id \
+    --cgroups=no-conmon \
+    --pod-id-file %t/seaweedfs.pod-id \
+    --replace --name=%N \
+    --cap-drop=all \
+    --security-opt=no-new-privileges \
+    --entrypoint=/usr/bin/weed \
+    --workdir=/srv/seaweedfs \
+    --volume=seaweedfs-data:/srv/seaweedfs:Z \
+    --volume=%S/state/s3:/etc/ns8-s3:Z \
+    ${SEAWEEDFS_IMAGE} $WEED_ARGS
+ExecStartPost=runagent seaweedfs-started
+ExecStop=/usr/bin/podman stop --ignore --cidfile=%t/%N.ctr-id -t 75
+ExecStopPost=/usr/bin/podman rm --ignore -f --cidfile=%t/%N.ctr-id
+PIDFile=%t/%N.pid
+Type=forking
+
+[Install]
+WantedBy=default.target

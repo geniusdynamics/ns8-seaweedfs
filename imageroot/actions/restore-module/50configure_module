@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+
+#
+# Copyright (C) 2026 Genius Dynamics
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+#
+# Start the restored instance with the settings of the backup (restored
+# into the environment by 06copyenv). Let's Encrypt is never requested
+# here: the DNS may not point to this node yet. The filer metadata is
+# loaded by the next step.
+#
+
+import os
+import agent
+import agent.tasks
+
+ret = agent.tasks.run(agent_id=os.environ["AGENT_ID"], action="configure-module", data={
+    "s3_lets_encrypt": False,
+    "ui_lets_encrypt": False,
+})
+agent.assert_exp(ret["exit_code"] == 0, "configure-module failed")

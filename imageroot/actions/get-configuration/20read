@@ -1,26 +1,41 @@
 #!/usr/bin/env python3
 
 #
-# Copyright (C) 2022 Nethesis S.r.l.
+# Copyright (C) 2026 Genius Dynamics
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 
-#
-# Read configuration
-#
+# Current settings and endpoints. No secrets: readers can run it. The
+# OIDC client secret is reported as a flag only, the OpenBao transit token
+# not at all.
 
-import os
-import sys
 import json
-import agent
+import sys
+import seaweedfs_ns8 as sw
 
-# Prepare return variable
-config = {}
-
-# Read current configuration from the environment file
-config["host"] = os.getenv("TRAEFIK_HOST","")
-config["http2https"] = os.getenv("TRAEFIK_HTTP2HTTPS") == "True"
-config["lets_encrypt"] = agent.get_route(os.environ['MODULE_ID']).get('lets_encrypt', False)
-
-# Dump the configuration to stdout
+config = sw.current_settings()
+secrets_values = sw.read_secrets()
+p = sw.ports()
+config.update({
+    "configured": sw.configured(),
+    "endpoint": sw.endpoint() if sw.configured() else "",
+    "public_endpoint": sw.public_endpoint() if sw.configured() else "",
+    "iceberg_endpoint": sw.iceberg_endpoint() if sw.configured() else "",
+    "admin_ui_url": sw.admin_ui_url() if sw.configured() else "",
+    "region": sw.REGION,
+    "path_style": True,
+    "replication": "000",
+    "host": sw.local_host(),
+    "port": p["s3"],
+    "iceberg_port": p["iceberg"],
+    "oidc_client_secret_set": bool(secrets_values.get("OIDC_MANUAL_CLIENT_SECRET")),
+    "oidc_redirect_uri": sw.callback_url(config["ui_host"]) if config["ui_host"] else "",
+    "oidc_providers": sw.oidc_providers(),
+    "user_domains": sw.user_domains(),
+    "version": sw.seaweedfs_version(),
+    "kms_openbao_servers": sw.openbao_servers(),
+})
+# Server-side encryption: settings and the last state of the access request
+# (pending approval, active...). Never the transit token.
+config.update(sw.kms_public_state())
 json.dump(config, fp=sys.stdout)

@@ -1,0 +1,28 @@
+#!/usr/bin/env python3
+
+#
+# Copyright (C) 2026 Genius Dynamics
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+# Buckets with their size, object count and the clients that use them.
+# No secrets: readers can run it.
+
+import json
+import sys
+import seaweedfs_ns8 as sw
+
+buckets = []
+available = False
+if sw.configured() and sw.unit_active(sw.SERVER_UNIT):
+    try:
+        buckets = sw.list_buckets()
+        available = True
+    except Exception as ex:
+        sw.warning(f"Cannot list the buckets: {ex}")
+clients = sw.load_clients()
+kstate = sw.load_kms_state()
+for item in buckets:
+    item["clients"] = sorted(cid for cid, entry in clients.items() if entry.get("bucket") == item["name"])
+    item["encryption"] = sw.bucket_encryption(item["name"], kstate)
+json.dump({"available": available, "buckets": buckets}, fp=sys.stdout)

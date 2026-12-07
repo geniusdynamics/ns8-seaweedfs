@@ -1,0 +1,26 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "S3 buckets",
+    "$id": "http://nethserver.org/json-schema/task/output/seaweedfs/list-buckets",
+    "type": "object",
+    "required": ["available", "buckets"],
+    "properties": {
+        "available": {"type": "boolean", "description": "False when the server did not answer"},
+        "buckets": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["name", "size", "logical_size", "objects", "quota", "clients"],
+                "properties": {
+                    "name": {"type": "string"},
+                    "size": {"type": "integer", "description": "Bytes of the bucket volumes on disk"},
+                    "logical_size": {"type": "integer", "description": "Bytes of the live objects"},
+                    "objects": {"type": "integer", "description": "Stored chunks, about one per object below 4 MiB"},
+                    "quota": {"type": "integer"},
+                    "clients": {"type": "array", "items": {"type": "string"}},
+                    "encryption": {"type": "string", "enum": ["kms", "none"], "description": "kms: SSE-KMS default encryption set by the module (OpenBao transit key)"}
+                }
+            }
+        }
+    }
+}

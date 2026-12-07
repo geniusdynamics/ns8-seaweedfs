@@ -1,0 +1,43 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "S3 service status",
+    "$id": "http://nethserver.org/json-schema/task/output/seaweedfs/get-s3-status",
+    "type": "object",
+    "required": ["configured", "running", "s3_ready", "endpoint", "clients_count", "storage"],
+    "properties": {
+        "configured": {"type": "boolean"},
+        "running": {"type": "boolean"},
+        "s3_ready": {"type": "boolean"},
+        "endpoint": {"type": "string"},
+        "public_endpoint": {"type": "string"},
+        "iceberg_endpoint": {"type": "string"},
+        "admin_ui_url": {"type": "string"},
+        "admin_ui_running": {"type": "boolean"},
+        "clients_count": {"type": "integer"},
+        "backup_in_progress": {"type": "boolean"},
+        "version": {"type": "string"},
+        "kms": {
+            "type": "object",
+            "description": "Server-side encryption with an OpenBao transit key. status: disabled, pending (waiting for the approval), transit_pending (approved without the transit key), revoked, active (the key answers), unavailable (OpenBao sealed, unreachable or the token refused: encrypted objects cannot be written or read, other buckets work)",
+            "properties": {
+                "enabled": {"type": "boolean"},
+                "status": {"type": "string", "enum": ["disabled", "pending", "transit_pending", "revoked", "active", "unavailable"]},
+                "openbao_module_id": {"type": "string"},
+                "key": {"type": "string"},
+                "encrypted_buckets": {"type": "array", "items": {"type": "string"}}
+            }
+        },
+        "storage": {
+            "type": ["object", "null"],
+            "properties": {
+                "disk_total_bytes": {"type": "integer"},
+                "disk_used_bytes": {"type": "integer"},
+                "disk_free_bytes": {"type": "integer"},
+                "volumes": {"type": "integer"},
+                "readonly_volumes": {"type": "integer"},
+                "volumes_size_bytes": {"type": "integer"},
+                "files": {"type": "integer"}
+            }
+        }
+    }
+}

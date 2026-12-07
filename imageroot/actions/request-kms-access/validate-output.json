@@ -1,0 +1,20 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "Server-side encryption access request",
+    "$id": "http://nethserver.org/json-schema/task/output/seaweedfs/request-kms-access",
+    "description": "KMS state after the request; never the OpenBao token",
+    "type": "object",
+    "required": ["kms_enabled", "kms_openbao", "kms_status", "kms_key"],
+    "properties": {
+        "kms_enabled": {"type": "boolean"},
+        "kms_openbao": {"type": "string"},
+        "kms_default_encryption": {"type": "boolean"},
+        "kms_status": {"type": "string", "enum": ["disabled", "pending", "transit_pending", "revoked", "active", "unavailable"]},
+        "kms_error": {"type": "string"},
+        "kms_key": {"type": "string"},
+        "kms_key_requested": {"type": "string"},
+        "kms_transit_mount": {"type": "string"},
+        "kms_checked_at": {"type": "integer"},
+        "kms_buckets": {"type": "array", "items": {"type": "string"}}
+    }
+}

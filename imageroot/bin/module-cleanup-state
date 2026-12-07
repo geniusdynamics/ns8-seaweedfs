@@ -1,8 +1,24 @@
-#!/bin/bash
+#!/usr/bin/env python3
 
 #
-# Copyright (C) 2022 Nethesis S.r.l.
+# Copyright (C) 2026 Genius Dynamics
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 
-rm -vf kickstart.pg_dump
+#
+# After the Restic backup: make the volumes writable again, restart the
+# vacuum and remove the metadata snapshot.
+#
+
+import sys
+import agent
+import seaweedfs_ns8 as sw
+
+if not sw.configured() or not sw.unit_active(sw.SERVER_UNIT):
+    sys.exit(0)
+try:
+    sw.thaw_volumes()
+except Exception as ex:
+    print(agent.SD_ERR + f"Cannot make the volumes writable: {ex}", file=sys.stderr)
+    sys.exit(1)
+sw.container_exec("rm", "-f", sw.BACKUP_META)

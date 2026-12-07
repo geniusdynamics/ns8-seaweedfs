@@ -1,5 +1,6 @@
 <!--
   Copyright (C) 2023 Nethesis S.r.l.
+  Copyright (C) 2026 Genius Dynamics
   SPDX-License-Identifier: GPL-3.0-or-later
 -->
 <template>
@@ -39,33 +40,63 @@
         />
       </cv-column>
     </cv-row>
+    <cv-row v-if="s3.backup_in_progress">
+      <cv-column>
+        <NsInlineNotification
+          kind="info"
+          :title="$t('status.backup_in_progress')"
+          :description="$t('status.backup_in_progress_description')"
+          :showCloseButton="false"
+        />
+      </cv-column>
+    </cv-row>
+    <cv-row v-if="s3.kms && s3.kms.status === 'unavailable'">
+      <cv-column>
+        <NsInlineNotification
+          kind="error"
+          :title="$t('status.kms_unavailable')"
+          :description="
+            $t('status.kms_unavailable_description', {
+              openbao: s3.kms.openbao_module_id,
+            })
+          "
+          :showCloseButton="false"
+        />
+      </cv-column>
+    </cv-row>
+    <cv-row v-if="s3.configured && !loading.getS3Status && !s3.s3_ready">
+      <cv-column>
+        <NsInlineNotification
+          kind="error"
+          :title="$t('status.s3_not_ready')"
+          :description="$t('status.s3_not_ready_description')"
+          :showCloseButton="false"
+        />
+      </cv-column>
+    </cv-row>
     <cv-row>
       <cv-column :md="4" :max="4">
         <NsInfoCard
           light
-          :title="$t('status.kickstart_webapp')"
-          :description="this.host ? this.host : $t('status.not_configured')"
+          :title="s3.configured ? s3.endpoint : $t('status.not_configured')"
+          :description="$t('status.s3_endpoint')"
           :icon="Wikis32"
-          :loading="loading.getConfiguration"
-          :isErrorShown="error.getConfiguration"
-          :errorTitle="$t('error.cannot_retrieve_configuration')"
-          :errorDescription="error.getConfiguration"
+          :loading="loading.getS3Status"
+          :isErrorShown="!!error.getS3Status"
+          :errorTitle="$t('action.get-s3-status')"
+          :errorDescription="error.getS3Status"
           class="min-height-card"
         >
           <template slot="content">
+            <div v-if="s3.public_endpoint" class="card-detail">
+              {{ $t("status.public_endpoint") }}: {{ s3.public_endpoint }}
+            </div>
+            <div v-if="s3.iceberg_endpoint" class="card-detail">
+              {{ $t("status.iceberg_endpoint") }}: {{ s3.iceberg_endpoint }}
+            </div>
             <NsButton
-              v-if="this.host"
+              v-if="!s3.configured && !loading.getS3Status"
               kind="ghost"
-              :icon="Launch20"
-              :disabled="loading.getConfiguration"
-              @click="goToWebapp"
-            >
-              {{ $t("status.open_webapp") }}
-            </NsButton>
-            <NsButton
-              v-else
-              kind="ghost"
-              :disabled="loading.getConfiguration"
               :icon="ArrowRight20"
               @click="goToAppPage(instanceName, 'settings')"
             >
@@ -77,10 +108,114 @@
       <cv-column :md="4" :max="4">
         <NsInfoCard
           light
+          :title="diskTitle"
+          :description="$t('status.disk_usage')"
+          :icon="DataBase32"
+          :loading="loading.getS3Status"
+          class="min-height-card"
+        >
+          <template slot="content">
+            <div v-if="s3.storage" class="card-detail">
+              <NsMeterChart
+                :label="$t('status.disk_used')"
+                :value="diskPercent"
+                :warningThreshold="80"
+                :dangerThreshold="90"
+              />
+              <div>
+                {{
+                  $t("status.objects_volumes", {
+                    files: s3.storage.files,
+                    volumes: s3.storage.volumes,
+                  })
+                }}
+              </div>
+            </div>
+          </template>
+        </NsInfoCard>
+      </cv-column>
+      <cv-column :md="4" :max="4">
+        <NsInfoCard
+          light
+          :title="String(s3.clients_count)"
+          :description="$t('status.clients')"
+          :icon="Group32"
+          :loading="loading.getS3Status"
+          class="min-height-card"
+        >
+          <template slot="content">
+            <NsButton
+              kind="ghost"
+              :icon="ArrowRight20"
+              @click="goToAppPage(instanceName, 'buckets')"
+            >
+              {{ $t("status.go_to_buckets") }}
+            </NsButton>
+          </template>
+        </NsInfoCard>
+      </cv-column>
+      <cv-column v-if="s3.kms && s3.kms.enabled" :md="4" :max="4">
+        <NsInfoCard
+          light
+          :title="$t('status.kms_status_' + s3.kms.status)"
+          :description="$t('status.kms')"
+          :icon="Locked32"
+          :loading="loading.getS3Status"
+          class="min-height-card"
+        >
+          <template slot="content">
+            <div v-if="s3.kms.key" class="card-detail">
+              {{
+                $t("status.kms_key", {
+                  key: s3.kms.key,
+                  openbao: s3.kms.openbao_module_id,
+                })
+              }}
+            </div>
+            <div class="card-detail">
+              {{
+                $t("status.kms_buckets", {
+                  count: s3.kms.encrypted_buckets.length,
+                })
+              }}
+            </div>
+            <NsButton
+              kind="ghost"
+              :icon="ArrowRight20"
+              @click="goToAppPage(instanceName, 'settings')"
+            >
+              {{ $t("status.configure") }}
+            </NsButton>
+          </template>
+        </NsInfoCard>
+      </cv-column>
+      <cv-column v-if="s3.admin_ui_url" :md="4" :max="4">
+        <NsInfoCard
+          light
+          :title="$t('status.admin_ui')"
+          :description="
+            s3.admin_ui_running
+              ? $t('status.admin_ui_running')
+              : $t('status.admin_ui_not_running')
+          "
+          :icon="Dashboard32"
+          :loading="loading.getS3Status"
+          class="min-height-card"
+        >
+          <template slot="content">
+            <NsButton kind="ghost" :icon="Launch20" @click="openAdminUi">
+              {{ $t("status.open_admin_ui") }}
+            </NsButton>
+          </template>
+        </NsInfoCard>
+      </cv-column>
+      <cv-column :md="4" :max="4">
+        <NsInfoCard
+          light
           :title="status.instance || '-'"
           :description="$t('status.app_instance')"
           :icon="Application32"
-          :loading="loading.getStatus || loading.getConfiguration"
+          :loading="loading.getStatus"
           class="min-height-card"
         />
       </cv-column>
@@ -91,7 +226,7 @@
           :titleTooltip="installationNodeTitleTooltip"
           :description="$t('status.installation_node')"
           :icon="Chip32"
-          :loading="loading.getStatus || loading.getConfiguration"
+          :loading="loading.getStatus"
           class="min-height-card"
         />
       </cv-column>
@@ -288,6 +423,10 @@
 <script>
 import to from "await-to-js";
 import { mapState } from "vuex";
+import ModuleTask from "../mixins/moduleTask";
+import Group32 from "@carbon/icons-vue/es/group/32";
+import Dashboard32 from "@carbon/icons-vue/es/dashboard/32";
+import Locked32 from "@carbon/icons-vue/es/locked/32";
 import {
   QueryParamService,
   TaskService,
@@ -299,6 +438,7 @@ import {
 export default {
   name: "Status",
   mixins: [
+    ModuleTask,
     TaskService,
     QueryParamService,
     IconService,
@@ -316,7 +456,23 @@ export default {
       urlCheckInterval: null,
       isRedirectChecked: false,
       redirectTimeout: 0,
-      host: "",
+      Group32,
+      Dashboard32,
+      Locked32,
+      s3: {
+        configured: false,
+        running: false,
+        s3_ready: true,
+        endpoint: "",
+        public_endpoint: "",
+        iceberg_endpoint: "",
+        admin_ui_url: "",
+        admin_ui_running: false,
+        clients_count: 0,
+        backup_in_progress: false,
+        storage: null,
+        kms: null,
+      },
       status: {
         instance: "",
         services: [],
@@ -329,9 +485,10 @@ export default {
         getStatus: false,
         listBackupRepositories: false,
         listBackups: false,
-        getConfiguration: false,
+        getS3Status: false,
       },
       error: {
+        getS3Status: "",
         getStatus: "",
         listBackupRepositories: "",
         listBackups: "",
@@ -340,6 +497,23 @@ export default {
   },
   computed: {
     ...mapState(["instanceName", "instanceLabel", "core", "appName"]),
+    diskPercent() {
+      const st = this.s3.storage;
+      if (!st || !st.disk_total_bytes) {
+        return 0;
+      }
+      return Math.round((st.disk_used_bytes * 100) / st.disk_total_bytes);
+    },
+    diskTitle() {
+      const st = this.s3.storage;
+      if (!st) {
+        return "-";
+      }
+      return this.$t("status.disk_free", {
+        free: this.$options.filters.byteFormat(st.disk_free_bytes),
+        total: this.$options.filters.byteFormat(st.disk_total_bytes),
+      });
+    },
     installationNodeTitle() {
       if (this.status && this.status.node) {
         if (this.status.node_ui_name) {
@@ -379,60 +553,23 @@ export default {
     clearTimeout(this.redirectTimeout);
   },
   created() {
-    this.getConfiguration();
+    this.getS3Status();
     this.getStatus();
     this.listBackupRepositories();
   },
   methods: {
-    goToWebapp() {
-      window.open(`https://${this.host}`, "_blank");
+    openAdminUi() {
+      window.open(this.s3.admin_ui_url, "_blank");
     },
-    async getConfiguration() {
-      this.loading.getConfiguration = true;
-      this.error.getConfiguration = "";
-      const taskAction = "get-configuration";
-      const eventId = this.getUuid();
-
-      // register to task error
-      this.core.$root.$once(
-        `${taskAction}-aborted-${eventId}`,
-        this.getConfigurationAborted
-      );
-
-      // register to task completion
-      this.core.$root.$once(
-        `${taskAction}-completed-${eventId}`,
-        this.getConfigurationCompleted
-      );
-
-      const res = await to(
-        this.createModuleTaskForApp(this.instanceName, {
-          action: taskAction,
-          extra: {
-            title: this.$t("action." + taskAction),
-            isNotificationHidden: true,
-            eventId,
-          },
-        })
-      );
-      const err = res[0];
-
-      if (err) {
-        console.error(`error creating task ${taskAction}`, err);
-        this.error.getConfiguration = this.getErrorMessage(err);
-        this.loading.getConfiguration = false;
-        return;
+    async getS3Status() {
+      this.loading.getS3Status = true;
+      this.error.getS3Status = "";
+      try {
+        this.s3 = await this.runModuleTask("get-s3-status");
+      } catch (e) {
+        this.error.getS3Status = e.message || this.$t("error.generic_error");
       }
-    },
-    getConfigurationAborted(taskResult, taskContext) {
-      console.error(`${taskContext.action} aborted`, taskResult);
-      this.error.getConfiguration = this.$t("error.generic_error");
-      this.loading.getConfiguration = false;
-    },
-    getConfigurationCompleted(taskContext, taskResult) {
-      const config = taskResult.output;
-      this.host = config.host;
-      this.loading.getConfiguration = false;
+      this.loading.getS3Status = false;
     },
     async getStatus() {
       this.loading.getStatus = true;
@@ -595,6 +732,12 @@ export default {
 
 <style scoped lang="scss">
 @import "../styles/carbon-utils";
+
+.card-detail {
+  margin-top: 0.5rem;
+  word-break: break-all;
+  text-align: left;
+}
 
 .break-word {
   word-wrap: break-word;

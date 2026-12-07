@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+
+#
+# Copyright (C) 2026 Genius Dynamics
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+#
+# The cluster VPN changed: if the S3 port is not published on the current
+# VPN address of the node, recreate the pod and publish the new endpoint.
+#
+
+import sys
+import agent
+import seaweedfs_ns8 as sw
+
+if not sw.configured():
+    sys.exit(0)
+if "pod" in sw.render():
+    agent.run_helper("systemctl", "--user", "-T", "try-restart", sw.POD_UNIT, sw.SERVER_UNIT,
+                     sw.ADMIN_UNIT, sw.OAUTH2_UNIT)
+sw.publish_record()

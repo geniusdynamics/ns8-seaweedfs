@@ -1,0 +1,22 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "S3 client credentials",
+    "$id": "http://nethserver.org/json-schema/task/output/seaweedfs/grant-client",
+    "type": "object",
+    "required": ["client_id", "access_key", "secret_key", "endpoint", "region", "path_style", "bucket"],
+    "properties": {
+        "client_id": {"type": "string"},
+        "access_key": {"type": "string"},
+        "secret_key": {"type": "string"},
+        "endpoint": {"type": "string"},
+        "region": {"type": "string"},
+        "path_style": {"type": "boolean"},
+        "bucket": {"type": "string"},
+        "access": {"type": "string", "enum": ["readwrite", "read"]},
+        "iceberg": {"type": "boolean"},
+        "module_id": {"type": "string"},
+        "public_endpoint": {"type": "string"},
+        "iceberg_endpoint": {"type": "string"},
+        "encryption": {"type": "string", "enum": ["kms", "none"]}
+    }
+}

@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+
+#
+# Copyright (C) 2026 Genius Dynamics
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+# State of the S3 service: endpoints, health, disk and volume figures, and
+# whether the KMS (OpenBao transit key) answers. No secrets: readers can
+# run it.
+
+import json
+import sys
+import seaweedfs_ns8 as sw
+
+running = sw.configured() and sw.unit_active(sw.SERVER_UNIT)
+status = {
+    "configured": sw.configured(),
+    "running": running,
+    "s3_ready": False,
+    "endpoint": sw.endpoint() if sw.configured() else "",
+    "public_endpoint": sw.public_endpoint() if sw.configured() else "",
+    "iceberg_endpoint": sw.iceberg_endpoint() if sw.configured() else "",
+    "admin_ui_url": sw.admin_ui_url() if sw.configured() else "",
+    "admin_ui_running": sw.admin_ui_enabled() and sw.unit_active(sw.ADMIN_UNIT) and sw.unit_active(sw.OAUTH2_UNIT),
+    "clients_count": len(sw.load_clients()),
+    "backup_in_progress": sw.frozen(),
+    "version": sw.seaweedfs_version(),
+    "storage": None,
+    "kms": {
+        "enabled": sw.kms_enabled(),
+        "status": sw.kms_live_status() if sw.configured() else "disabled",
+        "openbao_module_id": sw.env("SEAWEEDFS_KMS_OPENBAO") if sw.kms_enabled() else "",
+        "key": sw.kms_key(),
+        "encrypted_buckets": sw.kms_public_state()["kms_buckets"],
+    },
+}
+if running:
+    status["s3_ready"] = sw.admin_request("GET", "/", timeout=5)[0] == 200
+    status["storage"] = sw.storage_status()
+json.dump(status, fp=sys.stdout)

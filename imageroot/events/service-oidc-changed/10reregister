@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+
+#
+# Copyright (C) 2026 Genius Dynamics
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+#
+# The ns8-idp instance of the admin dashboard changed (for example its
+# host name, hence the issuer): register the client again and restart
+# oauth2-proxy with the new issuer.
+#
+
+import json
+import sys
+import agent
+import seaweedfs_ns8 as sw
+
+event = json.load(sys.stdin)
+provider = sw.env("SEAWEEDFS_OIDC_PROVIDER")
+if not sw.configured() or not sw.admin_ui_enabled() or provider in ("", "manual"):
+    sys.exit(0)
+if event.get("module_id") != provider:
+    sys.exit(0)
+
+try:
+    reg = sw.register_idp_client(provider, sw.env("SEAWEEDFS_OIDC_DOMAIN"), sw.env("SEAWEEDFS_UI_HOST"))
+except Exception as ex:
+    print(agent.SD_ERR + f"Cannot register the dashboard in {provider}: {ex}", file=sys.stderr)
+    sys.exit(1)
+values = sw.read_secrets()
+values["OIDC_CLIENT_SECRET"] = reg["client_secret"]
+sw.write_secrets(values)
+agent.mset_env({"SEAWEEDFS_OIDC_ISSUER": reg["issuer"], "SEAWEEDFS_OIDC_CLIENT_ID": reg["client_id"]})
+sw.reload_environment()
+if "oauth2" in sw.render():
+    agent.run_helper("systemctl", "--user", "-T", "try-restart", sw.OAUTH2_UNIT)

@@ -1,0 +1,15 @@
+#!/bin/bash
+
+#
+# Copyright (C) 2026 Genius Dynamics
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+# Custom role s3client: consumer modules (authorization
+# seaweedfs@any:s3client) get and drop their own S3 identity. The action
+# names do not start with get-, list-, show- or read-: the builtin reader
+# role cannot run them.
+
+set -e
+exec 1>&2
+redis-exec SADD "${AGENT_ID}/roles/s3client" "grant-client" "revoke-client"
