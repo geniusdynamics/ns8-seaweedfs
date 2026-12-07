@@ -13,6 +13,8 @@ other NethServer 8 modules and for external tools.
 - Optional Iceberg REST catalog (table buckets) and optional SeaweedFS admin
   dashboard behind a single sign-on login (oauth2-proxy with ns8-idp or any
   OIDC provider).
+- Optional server-side encryption (SSE-KMS) with a transit key of an
+  ns8-openbao instance. Off by default.
 
 ## Where it sits
 
@@ -68,6 +70,9 @@ api-cli run configure-module --agent module/seaweedfs1 --data '{}'
 | `oidc_domain` | `""` | ns8-idp: user domain (realm) whose accounts can log in |
 | `oidc_issuer`, `oidc_client_id`, `oidc_client_secret` | | `manual`: OIDC client; the secret is write-only |
 | `oidc_allowed_groups` | `[]` | Only these groups (ID token `groups` claim) can log in |
+| `kms_enabled` | `false` | Server-side encryption with an OpenBao transit key, see below |
+| `kms_openbao` | `""` | Module ID of the ns8-openbao instance |
+| `kms_default_encryption` | `false` | SSE-KMS default encryption on every client bucket |
 
 Replication is fixed to `000`: one volume server holds one copy of each
 object. Protect the data with backups.
@@ -144,8 +149,10 @@ response = agent.tasks.run(agent_id="module/seaweedfs1", action="grant-client",
 Input (all optional): `bucket` (S3 name rules, no dots; default derived
 from the client ID), `access` `readwrite` (default) or `read`, `iceberg`
 (also allow S3 Tables / Iceberg operations on the table bucket with the
-same name, experimental), `client_id` (cluster administrators only; a
-module always acts on its own ID).
+same name, experimental), `encryption` (`default`, `kms` or `none`:
+bucket default encryption, see
+[Server-side encryption](#server-side-encryption-optional)), `client_id`
+(cluster administrators only; a module always acts on its own ID).
 
 The bucket is created if missing. Every call rotates the key pair: the
 previous key of the client stops working. Output:
@@ -154,7 +161,7 @@ previous key of the client stops working. Output:
 {"client_id": "kafka1", "access_key": "NS8...", "secret_key": "...",
  "endpoint": "http://10.5.4.1:20001", "region": "us-east-1",
  "path_style": true, "bucket": "kumomta-logs", "access": "readwrite",
- "iceberg": false, "module_id": "seaweedfs1"}
+ "iceberg": false, "module_id": "seaweedfs1", "encryption": "none"}
 ```
 
 plus `public_endpoint` and `iceberg_endpoint` when available. The output
@@ -184,6 +191,124 @@ The *Buckets* page creates a key for a named client (for example
 
 ```bash
 api-cli run grant-client --agent module/seaweedfs1 --data '{"client_id": "duckdb", "bucket": "kumomta-logs", "access": "read"}'
+```
+
+## Server-side encryption (optional)
+
+Off by default: with `kms_enabled` false the module makes no OpenBao call,
+renders no KMS settings and changes no bucket. Turn it on only if objects
+must be encrypted at rest with a key held outside this node.
+
+How it works:
+
+- SeaweedFS (4.56) encrypts each object with a random data key (SSE-KMS)
+  and stores the data key wrapped by a **transit key** of OpenBao. The
+  transit key never leaves OpenBao; SeaweedFS calls
+  `ns8-transit/encrypt/<key>` and `ns8-transit/decrypt/<key>` (and reads
+  `keys/<key>` to validate it).
+- The module gets that access through the **client provisioning** of
+  ns8-openbao (authorization `openbao@any:secretsclient`, the shared
+  `openbao_client.py` of ns8-kumomta): it asks for the transit engine, the
+  OpenBao administrator approves it, and the module receives a
+  response-wrapped token limited to its own key (by default named after
+  this module ID, not exportable, never deleted by the modules).
+- The token is kept in `state/openbao-client/transit.token` (0600) and
+  rendered only into the 0600 `state/s3/s3.json` (its `kms` block), which
+  SeaweedFS reads at start and on SIGHUP. It is never in argv, the module
+  environment, Redis, a log or a reader action. The hourly
+  `seaweedfs-kms.timer` renews it every 8 hours (periodic 24 h token),
+  provisions a new one before its 30 days maximum or after a 403, and
+  reloads the gateway (SIGHUP) only when the token string changed.
+  Turning KMS off restarts the server, because a reload cannot remove a
+  KMS provider.
+
+Enable it:
+
+1. On ns8-openbao: enable *Client provisioning* and run
+   `openbao-client-provisioner create` once (again after updating
+   ns8-openbao to a release with the transit engine).
+2. Here: `{"kms_enabled": true, "kms_openbao": "openbao1"}` (optionally
+   `"kms_default_encryption": true`). Validation fails when the instance
+   does not exist or has client provisioning disabled. The module records
+   an access request; *Settings* shows *Waiting for approval*.
+3. On ns8-openbao, *Client modules*: approve the module with **Transit
+   key**. Within an hour (or with *Request access again*,
+   `request-kms-access`) the module takes the token; *Settings* shows
+   *Server-side encryption active*.
+
+Which buckets are encrypted:
+
+- `kms_default_encryption: true`: every bucket of a client gets the S3
+  bucket default encryption `aws:kms` with the module key, set through the
+  module admin identity (PutBucketEncryption). New objects are encrypted;
+  existing objects are not rewritten.
+- Per bucket: `grant-client` with `"encryption": "kms"` (needs the key to be
+  active, error `kms_not_ready` otherwise) or `"none"`; `"default"` or no
+  attribute follows the setting. The choice is kept for the bucket.
+- A client can also ask for SSE-KMS per object with
+  `x-amz-server-side-encryption: aws:kms` and
+  `x-amz-server-side-encryption-aws-kms-key-id: <key>`; only the module key
+  works. A request without key ID fails: SeaweedFS needs one.
+- The module never touches a default encryption it did not set (for
+  example `AES256` set by an administrator).
+
+When OpenBao is sealed, stopped or unreachable:
+
+- buckets without default encryption and unencrypted objects keep working:
+  no OpenBao call is made for them;
+- writing to an encrypted bucket fails (HTTP 500) and reading an encrypted
+  object fails, except objects whose data key SeaweedFS decrypted in the
+  last hour (decrypted data key cache);
+- `get-s3-status` reports `kms.status` `unavailable` and the *Status* page
+  shows **KMS unavailable**; the token is kept and renewed when OpenBao is
+  back (it expires if OpenBao stays unavailable for more than 24 hours; the
+  module then provisions a new one);
+- at start and on each reload SeaweedFS checks the provider with a short
+  timeout and logs a warning when it does not answer.
+
+When the approval is revoked the token is dropped (`kms.status`
+`revoked`); the bucket default encryption is kept, so writes to encrypted
+buckets fail instead of silently storing clear data. Turning `kms_enabled`
+off removes the default encryption the module set; existing encrypted
+objects stay encrypted and can be read again only with the same key.
+
+Backup and restore:
+
+- Encrypted objects can be decrypted only with the OpenBao key. **Restoring
+  them needs the ns8-openbao data too**: keep its backups as long as the
+  backups of this module.
+- `state/kms.json` (backed up, no secret) records the OpenBao instance,
+  the transit key and the encrypted buckets. The token is not backed up and
+  not copied by a clone (`etc/state-filter-rules.rsync`).
+- A restored or cloned module has a new module ID: it asks again for
+  access, for **the key recorded in `kms.json`** (the key of the original
+  installation, which its objects name). The OpenBao administrator sees the
+  requested key and approves it with *Transit key name* set to that key
+  (`set-client-access` `"transit_key": "seaweedfs1"`); until then encrypted
+  objects cannot be read and writes to encrypted buckets fail.
+- Removing the module revokes its tokens; the key is kept by OpenBao (see
+  the operator procedure in the ns8-openbao documentation before deleting
+  one).
+
+Manual end-to-end test (the QEMU test installs one module and no
+ns8-openbao, so it checks the settings validation only):
+
+```bash
+add-module ghcr.io/geniusdynamics/openbao:<tag> 1      # openbao1, initialized and unsealed
+api-cli run module/openbao1/configure-module --data '{"host": "vault.example.org", "vpn_api": true, "client_provisioning": true}'
+runagent -m openbao1 env BAO_TOKEN=<admin token> openbao-client-provisioner create
+api-cli run module/seaweedfs1/configure-module --data '{"kms_enabled": true, "kms_openbao": "openbao1"}'
+api-cli run module/seaweedfs1/get-configuration | jq .kms_status          # "pending"
+api-cli run module/openbao1/set-client-access --data '{"module_id": "seaweedfs1", "allowed": true, "transit_engine": true}'
+api-cli run module/seaweedfs1/request-kms-access | jq .kms_status         # "active"
+api-cli run module/seaweedfs1/grant-client --data '{"client_id": "kmstest", "bucket": "kms-test", "encryption": "kms"}'
+# put an object with the returned key: the response has
+# x-amz-server-side-encryption: aws:kms; GET returns the clear content;
+# the raw volume file does not contain it
+runagent -m openbao1 systemctl --user stop openbao   # or seal it
+api-cli run module/seaweedfs1/get-s3-status | jq .kms.status              # "unavailable"
+# objects of other buckets: GET/PUT work; kms-test: PUT fails, GET fails
+# after the one-hour data key cache; unseal: everything works again
 ```
 
 ## Examples
@@ -226,8 +351,11 @@ catalog = RestCatalog("seaweed", uri="http://10.5.4.1:20002",
 ## Backup, restore and clone
 
 The Restic backup holds `state/secrets.env`, `state/clients.json` (client
-keys, so client modules keep working after a restore), the
-`seaweedfs-data` volume (every object) and the `seaweedfs-admin` volume.
+keys, so client modules keep working after a restore), `state/kms.json`
+(server-side encryption record), the `seaweedfs-data` volume (every
+object) and the `seaweedfs-admin` volume. Objects encrypted with SSE-KMS
+also need the ns8-openbao backup, see
+[Server-side encryption](#server-side-encryption-optional).
 Size the backup repository for the whole archive; Restic deduplicates the
 append-only volume files, so later backups transfer only new data.
 
@@ -258,8 +386,9 @@ live filer database is consistent and is copied as is.
 
 - Secrets live in 0600 files only: `state/secrets.env` (module admin
   keys, OIDC client secret, cookie secret), `state/clients.json` (client
-  keys; SigV4 needs the clear secret on the server) and the rendered
-  `state/s3/s3.json` and `state/oauth2-proxy.env`. No secret is passed in
+  keys; SigV4 needs the clear secret on the server), the OpenBao tokens in
+  `state/openbao-client/` and the rendered `state/s3/s3.json` (identities,
+  KMS token) and `state/oauth2-proxy.env`. No secret is passed in
   argv, written to the module environment or logged.
 - Identities are rendered from the client list into `s3.json` and applied
   with a SIGHUP reload: no restart, no data loss; a removed identity stops
@@ -279,7 +408,8 @@ live filer database is consistent and is copied as is.
 
 Robot Framework tests in `tests/`: install, configure, grant a client,
 put/get objects, bucket scope, read-only key, public endpoint, Iceberg
-catalog, backup freeze, revoke and verify access denied, uninstall.
+catalog, server-side encryption off by default and its settings
+validation, backup freeze, revoke and verify access denied, uninstall.
 
     ./test-module.sh <NODE_ADDR> ghcr.io/geniusdynamics/seaweedfs:<tag>
 
