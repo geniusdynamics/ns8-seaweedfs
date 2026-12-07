@@ -8,7 +8,9 @@
 #
 # Create the bucket of a client if missing, create or replace its S3
 # identity and return the credentials (role s3client). Every call rotates
-# the key pair. The secret key appears only in this output, which goes to
+# the key pair. "encryption": "kms" sets SSE-KMS default encryption on the
+# bucket (OpenBao transit key), "none" removes it, "default" follows the
+# kms_default_encryption setting. The secret key appears only in this output, which goes to
 # the caller and is never logged.
 #
 
@@ -29,6 +31,11 @@ access = data.get("access") or "readwrite"
 if access not in sw.ACCESS_MODES:
     sw.validation_error("access", access, "invalid")
 iceberg = bool(data.get("iceberg"))
+encryption = data.get("encryption") or "default"
+if encryption not in sw.ENCRYPTION_MODES:
+    sw.validation_error("encryption", encryption, "invalid")
+if encryption == "kms" and not sw.kms_key():
+    sw.validation_error("encryption", encryption, "kms_not_ready" if sw.kms_enabled() else "kms_disabled")
 
 if not sw.unit_active(sw.SERVER_UNIT) or not sw.wait_s3_ready(timeout=120):
     print(agent.SD_ERR + "The S3 gateway is not running", file=sys.stderr)
@@ -56,10 +63,20 @@ with sw.Lock():
     sw.save_clients(clients)
 sw.render()
 sw.reload_s3()
-if not sw.wait_key_active(access_key, secret_key, bucket, timeout=30):
+# With the KMS block, a reload also checks OpenBao: allow for its timeouts
+if not sw.wait_key_active(access_key, secret_key, bucket, timeout=60 if sw.kms_block() else 30):
     print(agent.SD_ERR + f"The S3 gateway did not load the identity of {client_id}", file=sys.stderr)
     sys.exit(1)
 print(f"S3 identity {sw.IDENTITY_PREFIX}{client_id} granted {access} on bucket {bucket}", file=sys.stderr)
+
+# Bucket default encryption: an explicit choice is recorded for the bucket,
+# "default" follows kms_default_encryption
+if "encryption" in data:
+    sw.set_bucket_mode(bucket, encryption)
+if sw.kms_enabled() or encryption != "default":
+    if sw.sync_bucket_encryption(only=[bucket]):
+        print(agent.SD_ERR + f"Cannot apply the default encryption of bucket {bucket}", file=sys.stderr)
+        sys.exit(1)
 
 output = {
     "client_id": client_id,
@@ -72,6 +89,7 @@ output = {
     "access": access,
     "iceberg": iceberg,
     "module_id": sw.env("MODULE_ID"),
+    "encryption": sw.bucket_encryption(bucket),
 }
 if sw.public_endpoint():
     output["public_endpoint"] = sw.public_endpoint()

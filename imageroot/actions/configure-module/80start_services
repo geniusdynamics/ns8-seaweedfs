@@ -34,7 +34,8 @@ if "pod" in changed or not pod_active:
     # A new pod (published ports) restarts every container in it
     systemctl("restart", sw.POD_UNIT, sw.SERVER_UNIT)
     server_active = False
-elif "server" in changed or not server_active:
+elif "server" in changed or "kms_removed" in changed or not server_active:
+    # A SIGHUP reload cannot remove a KMS provider: restart without it
     systemctl("restart", sw.SERVER_UNIT)
 elif "s3" in changed:
     sw.reload_s3()

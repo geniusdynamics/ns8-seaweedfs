@@ -17,7 +17,8 @@
                     "logical_size": {"type": "integer", "description": "Bytes of the live objects"},
                     "objects": {"type": "integer", "description": "Stored chunks, about one per object below 4 MiB"},
                     "quota": {"type": "integer"},
-                    "clients": {"type": "array", "items": {"type": "string"}}
+                    "clients": {"type": "array", "items": {"type": "string"}},
+                    "encryption": {"type": "string", "enum": ["kms", "none"], "description": "kms: SSE-KMS default encryption set by the module (OpenBao transit key)"}
                 }
             }
         }

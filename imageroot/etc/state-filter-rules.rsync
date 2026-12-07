@@ -1,0 +1,6 @@
+#
+# Clone: the OpenBao tokens are bound to this module ID; the clone asks for
+# its own access (kms.json keeps the key it asks for). See README.md.
+#
+- /state/openbao-client/
+- /state/.kms*.lock

@@ -19,6 +19,11 @@
                 "required": [
                     "oidc_client_secret"
                 ]
+            },
+            {
+                "required": [
+                    "kms_token"
+                ]
             }
         ]
     },
@@ -136,6 +141,66 @@
         },
         "version": {
             "type": "string"
+        },
+        "kms_enabled": {
+            "type": "boolean"
+        },
+        "kms_openbao": {
+            "type": "string"
+        },
+        "kms_default_encryption": {
+            "type": "boolean"
+        },
+        "kms_status": {
+            "type": "string",
+            "enum": ["disabled", "pending", "transit_pending", "revoked", "active", "unavailable"],
+            "description": "Last result of the access request and token maintenance: pending = waiting for the approval on the OpenBao instance"
+        },
+        "kms_error": {
+            "type": "string",
+            "description": "Error code of the last access request, e.g. client_provisioning_disabled"
+        },
+        "kms_key": {
+            "type": "string",
+            "description": "Transit key that protects the encrypted objects"
+        },
+        "kms_key_requested": {
+            "type": "string"
+        },
+        "kms_transit_mount": {
+            "type": "string"
+        },
+        "kms_checked_at": {
+            "type": "integer"
+        },
+        "kms_buckets": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            }
+        },
+        "kms_openbao_servers": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": [
+                    "module_id"
+                ],
+                "properties": {
+                    "module_id": {
+                        "type": "string"
+                    },
+                    "ui_name": {
+                        "type": "string"
+                    },
+                    "node": {
+                        "type": "string"
+                    },
+                    "published": {
+                        "type": "boolean"
+                    }
+                }
+            }
         }
     }
 }

@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+
+#
+# Copyright (C) 2026 Genius Dynamics
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+#
+# "Request access" / "Check now" of the Settings page: record the request
+# for the transit key on the ns8-openbao instance again and run the token
+# step at once (take the token if the module was approved meanwhile). The
+# output holds no secret. Administrators only: the name has no reader
+# prefix.
+#
+
+import json
+import sys
+import seaweedfs_ns8 as sw
+
+if not sw.configured():
+    sw.validation_error("", "", "not_configured")
+if not sw.kms_enabled():
+    sw.validation_error("kms_enabled", False, "kms_disabled")
+sw.kms_step(request=True)
+json.dump(sw.kms_public_state(), fp=sys.stdout)

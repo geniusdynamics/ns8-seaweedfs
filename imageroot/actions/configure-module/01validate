@@ -7,7 +7,8 @@
 
 #
 # Check the settings before anything changes: host names free in Traefik,
-# the admin dashboard never enabled without an OIDC provider.
+# the admin dashboard never enabled without an OIDC provider, server-side
+# encryption never enabled without an OpenBao instance.
 #
 
 import json
@@ -55,3 +56,22 @@ if new["admin_ui"]:
         domains = sw.user_domains()
         if domains and new["oidc_domain"] not in domains:
             sw.validation_error("oidc_domain", new["oidc_domain"], "user_domain_not_found")
+
+if new["kms_enabled"]:
+    provider = new["kms_openbao"]
+    if not provider:
+        sw.validation_error("kms_openbao", "", "required")
+    # Checked when the setting changes only: restore and clone keep the
+    # setting of the backup even if that instance is not reachable yet
+    if provider != old["kms_openbao"] or not old["kms_enabled"]:
+        if provider not in [o["module_id"] for o in sw.openbao_servers()]:
+            sw.validation_error("kms_openbao", provider, "openbao_not_found")
+        # A clear error when client provisioning is off; an unreachable
+        # instance does not block the settings (the request is retried)
+        import openbao_client
+        try:
+            remote = openbao_client.get_status(provider)
+            if remote.get("client_provisioning") is False:
+                sw.validation_error("kms_openbao", provider, "openbao_client_provisioning_disabled")
+        except openbao_client.ClientError as ex:
+            sw.warning(f"get-client-status of {provider} failed: {ex.code}")

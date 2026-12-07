@@ -1,0 +1,18 @@
+#
+# Copyright (C) 2026 Genius Dynamics
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+#
+# Server-side encryption: provision, renew and replace the OpenBao transit
+# token of this module. See README.md, "Server-side encryption".
+#
+[Unit]
+Description=SeaweedFS OpenBao transit token maintenance
+
+[Service]
+Type=oneshot
+EnvironmentFile=%S/state/environment
+WorkingDirectory=%S/state
+SyslogIdentifier=%N
+ExecStart=runagent seaweedfs-kms

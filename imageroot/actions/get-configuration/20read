@@ -6,7 +6,8 @@
 #
 
 # Current settings and endpoints. No secrets: readers can run it. The
-# OIDC client secret is reported as a flag only.
+# OIDC client secret is reported as a flag only, the OpenBao transit token
+# not at all.
 
 import json
 import sys
@@ -32,5 +33,9 @@ config.update({
     "oidc_providers": sw.oidc_providers(),
     "user_domains": sw.user_domains(),
     "version": sw.seaweedfs_version(),
+    "kms_openbao_servers": sw.openbao_servers(),
 })
+# Server-side encryption: settings and the last state of the access request
+# (pending approval, active...). Never the transit token.
+config.update(sw.kms_public_state())
 json.dump(config, fp=sys.stdout)

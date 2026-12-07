@@ -5,8 +5,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 
-# State of the S3 service: endpoints, health, disk and volume figures. No
-# secrets: readers can run it.
+# State of the S3 service: endpoints, health, disk and volume figures, and
+# whether the KMS (OpenBao transit key) answers. No secrets: readers can
+# run it.
 
 import json
 import sys
@@ -26,6 +27,13 @@ status = {
     "backup_in_progress": sw.frozen(),
     "version": sw.seaweedfs_version(),
     "storage": None,
+    "kms": {
+        "enabled": sw.kms_enabled(),
+        "status": sw.kms_live_status() if sw.configured() else "disabled",
+        "openbao_module_id": sw.env("SEAWEEDFS_KMS_OPENBAO") if sw.kms_enabled() else "",
+        "key": sw.kms_key(),
+        "encrypted_buckets": sw.kms_public_state()["kms_buckets"],
+    },
 }
 if running:
     status["s3_ready"] = sw.admin_request("GET", "/", timeout=5)[0] == 200

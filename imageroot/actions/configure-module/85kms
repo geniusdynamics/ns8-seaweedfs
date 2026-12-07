@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+
+#
+# Copyright (C) 2026 Genius Dynamics
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+#
+# Optional server-side encryption (kms_enabled): ask the ns8-openbao
+# instance for a transit key (request-client-access, transit engine), take
+# the token if this module is already approved, render it into the 0600
+# s3.json and reload the S3 gateway, then apply the bucket default
+# encryption. A pending approval or an unreachable OpenBao never fails the
+# action: the hourly seaweedfs-kms timer goes on. Turning KMS off drops the
+# token and restarts the server without the KMS block.
+#
+
+import sys
+import agent
+import seaweedfs_ns8 as sw
+
+sw.reload_environment()
+status = sw.kms_step(request=sw.kms_enabled())
+if sw.kms_enabled():
+    agent.run_helper("systemctl", "--user", "enable", "--now", "seaweedfs-kms.timer").check_returncode()
+else:
+    agent.run_helper("systemctl", "--user", "disable", "--now", "seaweedfs-kms.timer")
+if status in ("pending", "transit_pending"):
+    print(agent.SD_NOTICE + f"Server-side encryption waits for the approval of {sw.env("MODULE_ID")} "
+          f"on {sw.env('SEAWEEDFS_KMS_OPENBAO')}", file=sys.stderr)

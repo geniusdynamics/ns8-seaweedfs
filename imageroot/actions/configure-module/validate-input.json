@@ -27,6 +27,11 @@
             "oidc_issuer": "https://sso.example.org/realms/example",
             "oidc_client_id": "seaweedfs",
             "oidc_client_secret": "s3cr3t"
+        },
+        {
+            "kms_enabled": true,
+            "kms_openbao": "openbao1",
+            "kms_default_encryption": true
         }
     ],
     "type": "object",
@@ -111,6 +116,19 @@
             "type": "array",
             "items": {"type": "string", "pattern": "^[^,\\s]+$"},
             "description": "Only members of these groups (groups claim of the ID token) can open the dashboard. Empty: every account of the provider or realm"
+        },
+        "kms_enabled": {
+            "type": "boolean",
+            "description": "Server-side encryption (SSE-KMS) with a transit key of an ns8-openbao instance (default false). Requires kms_openbao and an approval of this module on that instance"
+        },
+        "kms_openbao": {
+            "type": "string",
+            "pattern": "^([a-z][a-z0-9-]*[0-9]+)?$",
+            "description": "Module ID of the ns8-openbao instance that holds the transit key"
+        },
+        "kms_default_encryption": {
+            "type": "boolean",
+            "description": "Encrypt new objects of every client bucket by default (bucket default encryption SSE-KMS). Without it, only buckets granted with encryption kms are encrypted"
         }
     }
 }

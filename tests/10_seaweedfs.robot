@@ -145,6 +145,41 @@ Iceberg catalog
 Admin dashboard needs an OIDC provider
     Action Should Fail    ${module_id}    configure-module    {"admin_ui": true, "ui_host": "admin.ns8-ci.test"}
 
+Server-side encryption is off by default
+    ${config} =    Run Action    ${module_id}    get-configuration
+    Should Not Be True    ${config}[kms_enabled]
+    Should Not Be True    ${config}[kms_default_encryption]
+    Should Be Equal    ${config}[kms_status]    disabled
+    Should Be Empty    ${config}[kms_buckets]
+    ${status} =    Run Action    ${module_id}    get-s3-status
+    Should Be Equal    ${status}[kms][status]    disabled
+    ${buckets} =    Run Action    ${module_id}    list-buckets
+    ${modes} =    Evaluate    sorted({b["encryption"] for b in $buckets["buckets"]})
+    Should Be Equal    ${modes}    ${{ ["none"] }}
+    ${output} =    Execute Command    runagent -m ${module_id} grep -c '"kms"' s3/s3.json || true
+    Should Be Equal As Integers    ${output}    0
+    ${rc} =    Execute Command    runagent -m ${module_id} systemctl --user -q is-enabled seaweedfs-kms.timer
+    ...    return_rc=True  return_stdout=False
+    Should Not Be Equal As Integers    ${rc}  0
+    ${rc} =    Execute Command    runagent -m ${module_id} test -e kms.json
+    ...    return_rc=True  return_stdout=False
+    Should Not Be Equal As Integers    ${rc}  0
+
+Server-side encryption needs an OpenBao instance
+    Validation Error Should Be    ${module_id}    configure-module    {"kms_enabled": true}    required
+    Validation Error Should Be    ${module_id}    configure-module    {"kms_enabled": true, "kms_openbao": "openbao99"}    openbao_not_found
+    ${config} =    Run Action    ${module_id}    get-configuration
+    Should Not Be True    ${config}[kms_enabled]
+    Should Be Equal    ${config}[kms_status]    disabled
+
+Encrypted bucket needs server-side encryption
+    Validation Error Should Be    ${module_id}    grant-client    {"client_id": "other", "bucket": "other-bucket", "encryption": "kms"}    kms_disabled
+    ${grant} =    Grant Client    ${module_id}    {"client_id": "other", "bucket": "other-bucket", "encryption": "none"}    /root/s3-other.json
+    Should Be Equal    ${grant}[encryption]    none
+    # The robot client keeps working
+    ${result} =    Probe    ${module_id}    get
+    Should Be True    ${result}[ok]    ${result}
+
 Data survives a restart
     Execute Command    runagent -m ${module_id} systemctl --user restart seaweedfs.service seaweedfs-server.service
     ${result} =    Wait Until Keyword Succeeds    120s    5s    Probe Should Succeed    get

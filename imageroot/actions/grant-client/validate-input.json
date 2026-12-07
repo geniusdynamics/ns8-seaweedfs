@@ -7,7 +7,8 @@
         {"bucket": "kumomta-logs", "access": "readwrite"},
         {"bucket": "kumomta-logs", "access": "read"},
         {"client_id": "duckdb", "bucket": "kumomta-logs", "access": "read"},
-        {"bucket": "analytics", "iceberg": true}
+        {"bucket": "analytics", "iceberg": true},
+        {"bucket": "kumomta-logs", "encryption": "kms"}
     ],
     "type": "object",
     "additionalProperties": false,
@@ -22,6 +23,11 @@
         "iceberg": {
             "type": "boolean",
             "description": "Also allow S3 Tables / Iceberg catalog operations on the table bucket with the same name (experimental)"
+        },
+        "encryption": {
+            "type": "string",
+            "enum": ["default", "kms", "none"],
+            "description": "Bucket default encryption: kms = SSE-KMS with the OpenBao transit key of the module (server-side encryption must be active), none = no default encryption, default (or missing) = the kms_default_encryption setting"
         }
     }
 }

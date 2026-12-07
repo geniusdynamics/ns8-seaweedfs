@@ -43,6 +43,9 @@ buildah add "${container}" ui/dist /ui
 #   admin dashboard
 # - idp@any:clientadm, cluster:accountconsumer: register the dashboard as an
 #   OIDC client of an ns8-idp realm, bound to a user domain
+# - openbao@any:secretsclient: optional server-side encryption, a transit
+#   key of an ns8-openbao instance (client provisioning, approved by the
+#   OpenBao administrator; nothing is requested while kms_enabled is off)
 # - three TCP ports: S3 gateway and Iceberg catalog (published on the node
 #   cluster VPN address and loopback; the cluster network is in the trusted
 #   firewall zone, so no public port is opened) and oauth2-proxy (loopback,
@@ -51,7 +54,7 @@ buildah add "${container}" ui/dist /ui
 # - pinned images: Renovate tracks the org.nethserver.images label.
 #   SeaweedFS 4.09+ is required for the Iceberg catalog.
 buildah config --entrypoint=/ \
-    --label="org.nethserver.authorizations=traefik@node:routeadm idp@any:clientadm cluster:accountconsumer" \
+    --label="org.nethserver.authorizations=traefik@node:routeadm idp@any:clientadm cluster:accountconsumer openbao@any:secretsclient" \
     --label="org.nethserver.tcp-ports-demand=3" \
     --label="org.nethserver.rootfull=0" \
     --label="org.nethserver.min-core=3.20.1" \

@@ -6,8 +6,9 @@
 #
 
 #
-# Remove the s3 service record. Traefik drops the routes and ns8-idp the
-# OIDC client on the module-removed event.
+# Remove the s3 service record and revoke the OpenBao tokens of the
+# module. Traefik drops the routes, ns8-idp the OIDC client and ns8-openbao
+# the approval on the module-removed event.
 #
 
 import seaweedfs_ns8 as sw
@@ -17,3 +18,10 @@ try:
     agent.redis_connect(privileged=True).delete(sw.record_key())
 except Exception as ex:
     sw.warning(f"Cannot remove the service record: {ex}")
+
+# Stop using the OpenBao tokens (the transit key itself is kept by OpenBao)
+try:
+    import openbao_client
+    openbao_client.drop(sw.state_dir())
+except Exception as ex:
+    sw.warning(f"Cannot revoke the OpenBao tokens: {ex}")

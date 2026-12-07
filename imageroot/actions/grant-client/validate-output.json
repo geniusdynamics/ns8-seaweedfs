@@ -16,6 +16,7 @@
         "iceberg": {"type": "boolean"},
         "module_id": {"type": "string"},
         "public_endpoint": {"type": "string"},
-        "iceberg_endpoint": {"type": "string"}
+        "iceberg_endpoint": {"type": "string"},
+        "encryption": {"type": "string", "enum": ["kms", "none"]}
     }
 }

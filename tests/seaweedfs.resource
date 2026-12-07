@@ -26,6 +26,14 @@ Action Should Fail
     ...    return_rc=True  return_stdout=False
     Should Not Be Equal As Integers    ${rc}  0
 
+Validation Error Should Be
+    [Documentation]    The action fails with a validation error carrying this code
+    [Arguments]    ${module_id}    ${action}    ${data}    ${error}
+    ${output}  ${stderr}  ${rc} =    Execute Command    api-cli run module/${module_id}/${action} --data '${data}'
+    ...    return_rc=True  return_stderr=True
+    Should Not Be Equal As Integers    ${rc}  0
+    Should Contain    ${output}${stderr}    ${error}
+
 Copy Probe
     Put File    ${CURDIR}/s3-probe.py    /tmp/s3-probe.py    mode=0644
 
