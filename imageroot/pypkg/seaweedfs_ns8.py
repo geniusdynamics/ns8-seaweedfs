@@ -1292,20 +1292,16 @@ def kms_step(request=False):
     if not wanted and not load_kms_state().get("buckets") and not client.load_state(state_dir()):
         return "disabled"   # off and nothing to undo: no OpenBao call, no change
     with Lock("kms-client"):
-        if wanted and request:
+        result = client.maintain(provider, state_dir=state_dir(), wanted=wanted, transit_engine=True)
+        if wanted and (request or result == "pending"):
+            # Ask for the transit key explicitly (provision-client asks for
+            # the module ID): a restored or cloned module asks for the key of
+            # its original installation
             try:
                 kms_request_access()
             except client.ClientError as ex:
                 error = ex.code
                 warning(f"OpenBao access request not recorded: {ex.code}")
-        result = client.maintain(provider, state_dir=state_dir(), wanted=wanted, transit_engine=True)
-    if result == "pending" and not error and not request:
-        # provision-client recorded the request; ask for the transit key
-        # explicitly, so a restored module asks for its original key
-        try:
-            kms_request_access()
-        except client.ClientError as ex:
-            error = ex.code
     changed = render() if configured() else set()
     apply_changes(changed)
     transit = kms_transit()
