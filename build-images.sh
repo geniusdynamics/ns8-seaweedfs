@@ -59,7 +59,7 @@ buildah config --entrypoint=/ \
     --label="org.nethserver.rootfull=0" \
     --label="org.nethserver.min-core=3.20.1" \
     --label="org.nethserver.volumes=seaweedfs-data" \
-    --label="org.nethserver.images=docker.io/chrislusf/seaweedfs:4.56 quay.io/oauth2-proxy/oauth2-proxy:v7.15.6" \
+    --label="org.nethserver.images=docker.io/chrislusf/seaweedfs:4.57 quay.io/oauth2-proxy/oauth2-proxy:v7.15.6" \
     "${container}"
 # Commit the image
 buildah commit "${container}" "${repobase}/${reponame}"
